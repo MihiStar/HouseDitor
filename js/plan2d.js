@@ -1,0 +1,92 @@
+/* 2D plan view: draws the active level as SVG from the modules, with pan, zoom and dimension chains. */
+(function (HD) {
+  'use strict';
+  const S = HD.state;
+  let svg, box = { x: -3000, y: -3000, w: 17000, h: 19000 }, raf = 0, fitted = false;
+  const px = () => { const r = svg.getBoundingClientRect(); return r.width ? Math.max(box.w / r.width, box.h / r.height) : 10; };
+  const pt = (e) => { const m = svg.getScreenCTM(); if (!m) return { x: 0, y: 0 }; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return { x: p.x, y: p.y }; };
+
+  function chains(L, out) {
+    const b = HD.bounds(L), full = L.walls.filter((w) => !w.h || w.h >= 1500), near = 700;
+    const dim = (a, c, at, v) => { // centimetres, like the original drawings
+      const t = Math.round((c - a) / 10), k = 70, m = (a + c) / 2, off = c - a < 420 ? 260 : 70;
+      out.push(v ? `<path d="M${at} ${a}V${c}M${at - k} ${a + k}L${at + k} ${a - k}M${at - k} ${c + k}L${at + k} ${c - k}" class="dim"/><text transform="translate(${at - off} ${m}) rotate(-90)" class="t-dim">${t}</text>`
+        : `<path d="M${a} ${at}H${c}M${a - k} ${at + k}L${a + k} ${at - k}M${c - k} ${at + k}L${c + k} ${at - k}" class="dim"/><text x="${m}" y="${at - off}" class="t-dim">${t}</text>`);
+    };
+    const faces = (vert, side) => { // wall faces that meet one outer side
+      const s = new Set();
+      full.forEach((w) => {
+        const v = Math.abs(w.x1 - w.x2) < 2; if (v !== vert || (!v && Math.abs(w.y1 - w.y2) > 2)) return;
+        const lo = v ? Math.min(w.y1, w.y2) : Math.min(w.x1, w.x2), hi = v ? Math.max(w.y1, w.y2) : Math.max(w.x1, w.x2), c = v ? w.x1 : w.y1, e = v ? [b.y0, b.y1] : [b.x0, b.x1];
+        if (side ? hi > e[1] - near : lo < e[0] + near) { s.add(c - w.t / 2); s.add(c + w.t / 2); }
+      });
+      return [...s].sort((p, q) => p - q);
+    };
+    const run = (l, at, v) => { for (let i = 0; i + 1 < l.length; i++) if (l[i + 1] - l[i] > 15) dim(l[i], l[i + 1], at, v); };
+    run(faces(true, 0), b.y0 - 900, false); dim(b.x0, b.x1, b.y0 - 1600, false);
+    run(faces(false, 0), b.x0 - 900, true); dim(b.y0, b.y1, b.x0 - 1600, true);
+    run(faces(false, 1), b.x1 + 1200, true);
+  }
+
+  function render(live) {
+    if (!S.house || !svg) return;
+    const L = HD.level(), k = px(), c = { L, sel: S.sel, px: k, live, labels: k < 24, mode: S.tool, bottom: [], out: [], top: [] };
+    const mods = HD.active().filter((m) => m.draw2d);
+    c.mid = () => mods.filter((m) => m.under).forEach((m) => m.draw2d(c));
+    mods.filter((m) => !m.under).forEach((m) => m.draw2d(c));
+    const lower = HD.layers.ghost && S.house.levels[S.house.levels.indexOf(L) - 1];
+    if (lower) lower.walls.forEach((w) => c.out.push(`<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke-width="${w.t}" class="ghost"/>`));
+    if (HD.layers.dims !== false) chains(L, c.top);
+    const q = HD.find(S.sel), r = k * 6;
+    if (q && S.sel.type === 'wall' && S.sel.level === L.id) [1, 2].forEach((n) => c.top.push(`<circle cx="${q['x' + n]}" cy="${q['y' + n]}" r="${r}" class="handle" data-h="${n}"/>`));
+    if (q && ['item', 'zone', 'cut'].includes(S.sel.type) && !q.rot && (!S.sel.level || S.sel.level === L.id)) c.top.push(`<rect x="${q.x + q.w - r}" y="${q.y + q.d - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="size"/>`);
+    const p = HD.preview;
+    if (p) c.top.push(`<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke-width="${p.t || 100}" class="preview"/><text x="${(p.x1 + p.x2) / 2}" y="${(p.y1 + p.y2) / 2 - k * 14}" class="t-prev" style="font-size:${k * 13}px">${HD.m(Math.hypot(p.x2 - p.x1, p.y2 - p.y1))} m</text>`);
+    svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
+    svg.innerHTML = c.bottom.concat(c.out, c.top).join('');
+  }
+  const queue = (live) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render(live)); };
+  const fit = () => {
+    const b = HD.bounds(HD.level()), p = 2300;
+    box = { x: b.x0 - p, y: b.y0 - p - 1000, w: b.x1 - b.x0 + 2 * p, h: b.y1 - b.y0 + 2 * p + 1000 }; queue(); // extra room on top for the level tabs
+  };
+  const zoom = (f, at) => { f = HD.clamp(box.w * f, 800, 300000) / box.w; box = { x: at.x - (at.x - box.x) * f, y: at.y - (at.y - box.y) * f, w: box.w * f, h: box.h * f }; queue(); };
+
+  HD.plan = {
+    fit, zoomBy: (f) => zoom(f, { x: box.x + box.w / 2, y: box.y + box.h / 2 }),
+    init(el) {
+      svg = el;
+      const P = new Map(); let mode = null, start = null, pinch = null;
+      const pack = (e, target) => {
+        const q = pt(e), find = (s) => (target && target.closest ? target.closest(s) : null), n = find('[data-ref]'), h = find('[data-h]'), r = n ? n.getAttribute('data-ref').split('|') : null;
+        return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: px(), shift: e.shiftKey, alt: e.altKey, hit: r ? Object.assign({ type: r[0], id: r[1] }, r[2] ? { level: r[2] } : {}) : null, handle: h ? h.getAttribute('data-h') : null, view: '2d' };
+      };
+      const spread = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 } }; };
+      svg.addEventListener('pointerdown', (e) => {
+        svg.setPointerCapture(e.pointerId); P.set(e.pointerId, e);
+        if (P.size === 2) { if (mode === 'tool') HD.tool.cancel(); mode = 'pinch'; pinch = spread().d; return; }
+        if (e.button === 0 && HD.tool.down(pack(e, e.target))) mode = 'tool';
+        else { mode = 'pan'; start = { cx: e.clientX, cy: e.clientY, x: box.x, y: box.y, k: px(), moved: false, left: e.button === 0 }; }
+      });
+      svg.addEventListener('pointermove', (e) => {
+        if (P.has(e.pointerId)) P.set(e.pointerId, e);
+        if (mode === 'pinch') { if (P.size === 2) { const s = spread(); if (s.d > 10) { zoom(pinch / s.d, pt(s.mid)); pinch = s.d; } } return; }
+        if (mode === 'pan') { const dx = e.clientX - start.cx, dy = e.clientY - start.cy; if (Math.hypot(dx, dy) > 4) start.moved = true; box.x = start.x - dx * start.k; box.y = start.y - dy * start.k; queue(); return; }
+        HD.tool.move(pack(e, mode === 'tool' ? null : e.target));
+      });
+      const end = (e) => {
+        P.delete(e.pointerId);
+        if (mode === 'tool') HD.tool.up();
+        else if (mode === 'pan' && !start.moved && start.left) HD.select(null);
+        if (!P.size) mode = null;
+      };
+      svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+      svg.addEventListener('contextmenu', (e) => e.preventDefault());
+      svg.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), pt(e)); }, { passive: false });
+      new ResizeObserver(() => { if (!fitted && svg.clientWidth) { fitted = true; fit(); } else queue(); }).observe(svg);
+      HD.on('change', (o) => queue(o && o.live));
+      ['select', 'level', 'tool', 'layers', 'preview'].forEach((ev) => HD.on(ev, () => queue()));
+      HD.on('load', fit);
+    },
+  };
+})(window.HD);

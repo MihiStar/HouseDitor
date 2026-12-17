@@ -1,0 +1,7 @@
+# Local only: never commit
+.env
+.env.*
+# the readable house plans and the tests with its measurements
+private/
+# describes the house in detail
+WORKLOG.md

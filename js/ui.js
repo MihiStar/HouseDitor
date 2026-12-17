@@ -1,0 +1,200 @@
+/* User interface: toolbar, level tabs, side panel, library, sharing and start-up. */
+(function (HD) {
+  'use strict';
+  const S = HD.state, $ = (id) => document.getElementById(id);
+  // tiny element builder: text is always set as text, never as HTML
+  const h = (tag, props, ...kids) => { const e = document.createElement(tag); Object.entries(props || {}).forEach(([k, v]) => { if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }); e.append(...kids.filter((k) => k != null)); return e; };
+  let tab = 'edit', timer = 0;
+  HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
+
+  // ---------- tools ----------
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['room', 'Room name', 'R'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
+  const HINTS = {
+    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
+    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.',
+  };
+  function tools() {
+    const n = $('tools'); n.replaceChildren();
+    TOOLS.forEach(([id, t, k]) => n.append(h('button', { title: `${t} (${k})`, 'aria-pressed': String(S.tool === id), onclick: () => HD.setTool(id) }, t)));
+    const s = h('select', { 'aria-label': 'Add an object', onchange: () => { if (s.value) HD.setTool('item', s.value); } }, h('option', { value: '' }, 'Add…'));
+    Object.keys(HD.ITEMS).forEach((k) => s.append(h('option', { value: k, selected: S.tool === 'item' && S.toolArg === k }, HD.ITEMS[k][0])));
+    n.append(s); $('hint').textContent = HINTS[S.tool] || '';
+  }
+  function levels() {
+    $('levels').replaceChildren(...S.house.levels.slice().reverse().map((L) => h('button', { role: 'tab', 'aria-selected': String(L.id === S.level), onclick: () => HD.setLevel(L.id) }, L.name, h('small', {}, HD.z(L.z)))));
+  }
+
+  // ---------- side panel: form helpers handed to the modules ----------
+  function form(box, ref) {
+    const run = (fn) => { HD.edit(fn); panel(); };
+    const row = (label, input, wide) => box.append(h('label', { className: 'f' + (wide ? ' wide' : '') }, h('span', {}, label), input));
+    const f = {
+      // lengths are stored in mm and shown in cm, like on the drawings; raw = plain number
+      num(label, v, set, lo, hi, raw) {
+        const k = raw ? 1 : 10, i = h('input', { type: 'number', step: 'any', value: String(+(v / k).toFixed(2)) });
+        i.onchange = () => { const x = parseFloat(i.value); if (!Number.isFinite(x)) { panel(); return; } run(() => set(HD.clamp(raw ? x : Math.round(x * k), lo == null ? -1e6 : lo, hi == null ? 1e6 : hi))); };
+        row(raw ? label : label + ' (cm)', i);
+      },
+      text(label, v, set) { const i = h('input', { type: 'text', value: v, maxLength: 60 }); i.onchange = () => run(() => set(i.value.trim())); row(label, i, true); },
+      select(label, v, opts, set) { const s = h('select', {}); Object.keys(opts).forEach((k) => s.append(h('option', { value: k, selected: k === v }, opts[k]))); s.onchange = () => run(() => set(s.value)); row(label, s, true); },
+      check(label, v, set) { const i = h('input', { type: 'checkbox', checked: !!v }); i.onchange = () => run(() => set(i.checked)); box.append(h('label', { className: 'chk' }, i, label)); },
+      info(label, t) { if (label && t.length < 30) box.append(h('div', { className: 'f' }, h('span', {}, label), h('output', {}, t))); else box.append(h('p', { className: 'info' }, t)); },
+      button(label, fn) { let b = box.lastElementChild; if (!b || !b.classList.contains('btns')) { b = h('div', { className: 'btns' }); box.append(b); } b.append(h('button', { onclick: () => run(fn) }, label)); },
+      rect(q) { f.num('Left', q.x, (v) => { q.x = v; }); f.num('Top', q.y, (v) => { q.y = v; }); f.num('Width', q.w, (v) => { q.w = v; }, 50); f.num('Depth', q.d, (v) => { q.d = v; }, 50); },
+    };
+    return f;
+  }
+  const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
+  const owner = (ref) => HD.modules.find((m) => m.types && m.types.includes(ref.type));
+  const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'room' ? q.name : NAMES[ref.type]);
+  function noteBox(q) {
+    if (!q.note && !q.est) return null;
+    const b = h('div', { className: 'note' + (q.est ? '' : ' plain') }, q.note || 'This is an estimate.');
+    if (q.est) b.append(h('div', { className: 'btns' }, h('button', { onclick: () => { HD.edit(() => { delete q.est; delete q.note; }); panel(); } }, 'Mark as checked')));
+    return b;
+  }
+
+  function editTab(box) {
+    const q = HD.find(S.sel), L = HD.level();
+    if (q) {
+      box.append(h('h2', {}, titleOf(S.sel, q))); const n = noteBox(q); if (n) box.append(n);
+      const m = owner(S.sel); if (m && m.fields) m.fields(S.sel, q, form(box, S.sel));
+      if (!['roof', 'terrain', 'tpoint'].includes(S.sel.type)) box.append(h('div', { className: 'btns' }, h('button', { className: 'danger', onclick: () => HD.remove(S.sel) }, 'Delete')));
+    } else box.append(h('p', { className: 'info' }, 'Click a wall, opening, object or room in either view to edit it. In 3D, click once to select and then drag to move.'));
+    box.append(h('h2', {}, 'Level: ' + L.name));
+    const f = form(box);
+    f.text('Name', L.name, (v) => { L.name = v || 'Level'; });
+    f.num('Floor height from ±0.00', L.z, (v) => { L.z = v; S.house.levels.sort((a, b) => a.z - b.z); });
+    f.num('Room height', L.h, (v) => { L.h = v; }, 500, 20000); f.num('Floor thickness', L.slab, (v) => { L.slab = v; }, 50, 2000);
+    const zone = (kind) => { const b = HD.bounds(L), id = HD.uid('z'), whole = kind === 'floor'; L.zones.push({ id, kind, x: Math.round(whole ? b.x0 : (b.x0 + b.x1) / 2 - 500), y: Math.round(whole ? b.y0 : (b.y0 + b.y1) / 2 - 500), w: Math.round(whole ? b.x1 - b.x0 : 1000), d: Math.round(whole ? b.y1 - b.y0 : 1000) }); S.sel = { type: 'zone', id, level: L.id }; };
+    f.button('Add floor slab', () => zone('floor')); f.button('Add floor opening', () => zone('hole'));
+  }
+
+  function houseTab(box) {
+    box.append(h('h2', {}, 'Show'));
+    const layer = (id, title) => { const i = h('input', { type: 'checkbox', checked: id === 'ghost' ? !!HD.layers.ghost : HD.layers[id] !== false }); i.onchange = () => { HD.layers[id] = i.checked; HD.emit('layers'); }; box.append(h('label', { className: 'chk' }, i, title)); };
+    HD.modules.filter((m) => !m.fixed).forEach((m) => layer(m.id, m.title)); layer('dims', 'Dimensions'); layer('ghost', 'Walls of the level below');
+    ['roof', 'terrain'].forEach((t) => { const ref = { type: t, id: t }, q = HD.find(ref), m = owner(ref); if (!q) return; box.append(h('h2', {}, NAMES[t])); const n = noteBox(q); if (n) box.append(n); m.fields(ref, q, form(box, ref)); });
+    const t = S.house.terrain; if (t) t.cuts.forEach((c) => box.append(h('button', { className: 'row', onclick: () => { HD.select({ type: 'cut', id: c.id }); show('edit'); } }, c.name, h('small', {}, `${HD.z(c.z0)} to ${HD.z(c.z1)}`))));
+    box.append(h('h2', {}, 'Levels')); const f = form(box), lv = S.house.levels;
+    f.button('Add a level on top', () => { const a = lv[lv.length - 1], id = HD.uid('l'); lv.push({ id, name: 'New level', z: a.z + a.h + 300, h: 2600, slab: 300, walls: JSON.parse(JSON.stringify(a.walls.filter((w) => w.ext && !w.h))), openings: [], rooms: [], items: [], zones: JSON.parse(JSON.stringify(a.zones.filter((z) => z.kind === 'floor'))) }); S.level = id; S.sel = null; HD.emit('level'); });
+    if (lv.length > 1) f.button('Delete “' + HD.level().name + '”', () => { lv.splice(lv.indexOf(HD.level()), 1); S.level = lv[0].id; S.sel = null; HD.emit('level'); });
+  }
+
+  // everything that is an estimate, or a room whose measured area differs from the written one
+  function checks() {
+    const out = [], KEY = { walls: 'wall', openings: 'opening', items: 'item', rooms: 'room', zones: 'zone' };
+    [['terrain', S.house.terrain], ['roof', S.house.roof]].forEach(([t, q]) => { if (q && q.est) out.push({ ref: { type: t, id: t }, title: NAMES[t], note: q.note }); });
+    S.house.levels.forEach((L) => Object.keys(KEY).forEach((k) => L[k].filter((q) => q.est).forEach((q) => { const ref = { type: KEY[k], id: q.id, level: L.id }; out.push({ ref, title: `${titleOf(ref, q)} · ${L.name}`, note: q.note }); })));
+    return out;
+  }
+  function checkTab(box) {
+    const l = checks();
+    box.append(h('h2', {}, 'To check'), h('p', { className: 'info' }, l.length ? 'These values are estimates: they are missing or hard to read on the drawings. They are amber in the plan. Correct a value if needed, then mark it as checked.' : 'Nothing is marked as an estimate.'));
+    const by = new Map(); l.forEach((c) => { const k = c.note || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(c); });
+    by.forEach((group, note) => { box.append(h('div', { className: 'note' }, note || 'Estimate')); group.forEach((c) => box.append(h('button', { className: 'row', onclick: () => { HD.select(c.ref); show('edit'); } }, c.title))); if (group.length > 1) box.append(h('div', { className: 'btns' }, h('button', { onclick: () => HD.edit(() => group.forEach((c) => { const q = HD.find(c.ref); delete q.est; delete q.note; })) }, `Mark all ${group.length} as checked`))); });
+  }
+  function panel() {
+    const box = $('panel'), y = box.scrollTop, keep = box.dataset.tab === tab; box.replaceChildren(); box.dataset.tab = tab;
+    ({ edit: editTab, house: houseTab, check: checkTab })[tab](box); box.scrollTop = keep ? y : 0;
+    document.querySelectorAll('[data-tab][role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    $('nCheck').textContent = checks().length || '';
+  }
+  const show = (t) => { tab = t; panel(); };
+
+  // ---------- library and sharing ----------
+  const dlg = $('dlg');
+  const open = (...kids) => { dlg.replaceChildren(...kids, h('div', { className: 'btns' }, h('button', { onclick: () => dlg.close() }, 'Close'))); if (!dlg.open) dlg.showModal(); };
+  const clone = () => JSON.parse(JSON.stringify(S.house));
+  const NOSPACE = 'The browser storage is full. Save the house as a file instead.';
+  // replacing the open house never loses work: unsaved changes go to "My houses" first
+  function replace(house, opt) {
+    if (S.house && S.dirty && !HD.store.savePreset(S.house.name + ' (before opening another)', clone())) { HD.toast(NOSPACE); return false; }
+    HD.load(house, opt); return true;
+  }
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(); };
+  // a locked preset: ask for the password, then open it like any other house
+  function unlock(b) {
+    const pw = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password' }), msg = h('p', { className: 'info', role: 'status' });
+    const go = async () => {
+      if (!pw.value) return pw.focus();
+      msg.textContent = 'Unlocking…';
+      try { const house = await HD.unlock(b, pw.value); if (replace(house)) { dlg.close(); HD.toast('Unlocked. Your changes are saved in this browser only.'); } } catch (e) { msg.textContent = e.message; pw.select(); }
+    };
+    pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    open(h('h2', {}, b.name), h('p', {}, 'This house is stored encrypted. Enter the password to open it.'), h('div', { className: 'lib' }, h('span', {}, pw), h('button', { className: 'primary', onclick: go }, 'Unlock')), msg);
+    pw.focus();
+  }
+  function library() {
+    const items = HD.store.presets(), list = h('div', {});
+    const line = (name, sub, ...btns) => h('div', { className: 'lib' }, h('span', {}, name, h('small', {}, sub)), ...btns);
+    const load = (house) => { try { if (replace(house)) dlg.close(); } catch (e) { HD.toast(e.message); } };
+    HD.builtins.forEach((b) => list.append(line(b.name, 'Built in', h('button', { onclick: () => load(b.house) }, 'Open'))));
+    HD.locked.forEach((b) => list.append(line(b.name, 'Needs the password', h('button', { onclick: () => unlock(b) }, 'Unlock'))));
+    items.forEach((p) => list.append(line(p.name, when(p.saved), h('button', { onclick: () => load(p.house) }, 'Open'), h('button', { className: 'danger', onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) { HD.store.removePreset(p.id); library(); } else { b.dataset.sure = '1'; b.textContent = 'Delete for good?'; } } }, 'Delete'))));
+    list.append(line('Empty house', 'Start from nothing', h('button', { onclick: () => load(HD.empty()) }, 'Open')));
+    const name = h('input', { type: 'text', value: S.house.name, maxLength: 80, 'aria-label': 'Preset name' });
+    open(h('h2', {}, 'My houses'), h('p', {}, 'Presets are stored in this browser only. Share a code or save a file to move them elsewhere.'), list,
+      h('h3', {}, 'Save the open house as a preset'), h('div', { className: 'lib' }, h('span', {}, name), h('button', { className: 'primary', onclick: () => { if (HD.store.savePreset(name.value.trim() || 'House', clone())) { S.dirty = false; HD.store.saveCurrent(); HD.toast('Saved as a preset.'); library(); } else HD.toast(NOSPACE); } }, 'Save preset')));
+  }
+  const copy = async (text, area) => { try { await navigator.clipboard.writeText(text); } catch (e) { area.focus(); area.select(); document.execCommand('copy'); } HD.toast('Copied.'); };
+  const fileName = (ext) => (S.house.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'house') + ext;
+  const save = (blob, name) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  async function share() {
+    const code = await HD.encode(S.house), online = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+    const out = h('textarea', { readOnly: true, value: code, 'aria-label': 'House code' }), inp = h('textarea', { placeholder: 'Paste a code or link here', 'aria-label': 'Code or link to open' });
+    const take = async (preset) => {
+      try {
+        const house = await HD.decode(inp.value);
+        if (preset) { if (HD.store.savePreset(house.name, house)) { HD.toast('Saved to My houses.'); inp.value = ''; } else HD.toast(NOSPACE); } else if (replace(house, { dirty: true })) { dlg.close(); HD.toast('House opened.'); }
+      } catch (e) { HD.toast(e.message); }
+    };
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    file.onchange = async () => { try { if (replace(HD.normalise(JSON.parse(await file.files[0].text())), { dirty: true })) { dlg.close(); HD.toast('House opened.'); } } catch (e) { HD.toast('This file is not a HouseDitor house.'); } };
+    open(h('h2', {}, 'Share this house'), h('p', {}, 'The code contains the whole house. Whoever opens it gets their own copy to edit; send a new code back to share changes.'), out,
+      h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => copy(code, out) }, 'Copy code'), h('button', { disabled: !online, onclick: () => copy(location.href.split('#')[0] + '#' + code, out) }, 'Copy link'), h('button', { onclick: () => save(new Blob([JSON.stringify(S.house)], { type: 'application/json' }), fileName('.json')) }, 'Save file'), h('button', { onclick: () => { const d = HD.view3d.snapshot(); if (!d) { HD.toast('The 3D view is not available.'); return; } fetch(d).then((r) => r.blob()).then((b) => save(b, fileName('.png'))); } }, 'Save 3D picture')),
+      online ? null : h('p', {}, 'Links work once HouseDitor is on a website. Until then, send the code.'),
+      h('h3', {}, 'Open a shared house'), inp, h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => take(false) }, 'Open'), h('button', { onclick: () => take(true) }, 'Save as preset'), h('button', { onclick: () => file.click() }, 'Open file'), file));
+  }
+
+  // ---------- wiring ----------
+  function view(v) { $('stage').dataset.view = v; document.querySelectorAll('[data-view]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.view === v)); }); }
+  document.querySelectorAll('button[data-view]').forEach((b) => { b.onclick = () => view(b.dataset.view); });
+  document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
+  document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => HD.view3d.look(b.dataset.cam); });
+  $('undo').onclick = HD.undo; $('redo').onclick = HD.redo; $('library').onclick = library; $('share').onclick = share;
+  $('zin').onclick = () => HD.plan.zoomBy(0.8); $('zout').onclick = () => HD.plan.zoomBy(1.25); $('zfit').onclick = HD.plan.fit;
+  $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
+  $('houseName').onchange = (e) => { const v = e.target.value.trim() || 'House'; HD.edit((q) => { q.name = v; }); };
+  window.addEventListener('keydown', (e) => {
+    if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase(), arrows = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (e.ctrlKey || e.metaKey) { if (k === 'z') { e.preventDefault(); (e.shiftKey ? HD.redo : HD.undo)(); } else if (k === 'y') { e.preventDefault(); HD.redo(); } return; }
+    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); HD.remove(S.sel); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
+  });
+
+  let saveT = 0;
+  const persist = () => { clearTimeout(saveT); saveT = 0; $('saved').textContent = HD.store.saveCurrent() ? 'Saved in this browser' : 'Not saved: browser storage is full'; };
+  HD.on('change', (o) => {
+    if (o && o.live) return;
+    $('undo').disabled = !HD.canUndo(); $('redo').disabled = !HD.canRedo(); $('houseName').value = S.house.name; document.title = S.house.name + ' – HouseDitor';
+    levels(); panel(); clearTimeout(saveT); saveT = setTimeout(persist, 400);
+  });
+  window.addEventListener('pagehide', () => { if (saveT) persist(); });
+  HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); }); HD.on('tool', tools);
+
+  async function fromLink() { // a shared link: the code sits after the #
+    if (!/HDH1\./.test(location.hash)) return false;
+    const hash = location.hash; history.replaceState(null, '', location.pathname + location.search); // so a reload keeps later edits
+    try { const house = await HD.decode(hash); if (replace(house, { dirty: true })) { HD.toast('Shared house opened. This is your own copy.'); return true; } } catch (e) { HD.toast(e.message); }
+    return false;
+  }
+  window.addEventListener('hashchange', fromLink);
+
+  HD.plan.init($('plan')); HD.view3d.init($('three')); view(window.innerWidth < 900 ? '2d' : 'split');
+  const cur = HD.store.current(); let ok = false;
+  if (cur && cur.house) { try { HD.load(cur.house, { dirty: !!cur.dirty }); ok = true; } catch (e) { /* damaged storage: start from the built-in house */ } }
+  if (!ok) HD.load(HD.builtins.length ? HD.builtins[0].house : HD.empty());
+  tools();
+  fromLink().then((linked) => { if (!ok && !linked && HD.locked.length) unlock(HD.locked[0]); });
+})(window.HD);

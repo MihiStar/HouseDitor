@@ -1,0 +1,54 @@
+# HouseDitor
+
+A house editor for the browser: floor plans in 2D, the same house in 3D, and the sloping ground around it. The family house, digitised from pencil drawings, is included only in encrypted form: it opens with a password. Anyone can use the editor without it.
+
+## Start
+Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start HouseDitor.cmd`, which opens `http://127.0.0.1:8780/` (only this PC can reach it). The 3D view loads three.js from the internet (jsDelivr).
+
+## Use
+- **Levels**: the buttons at the top of the plan. **Views**: 2D, 2D + 3D, or 3D.
+- **Edit in 2D**: click to select, drag to move. Round handles change the length of a wall.
+- **Edit in 3D**: click once to select, then drag. Tick "Only up to this level" to look inside.
+- **Terrain**: pick the Terrain tool and drag the orange points, or set an even slope in the House tab.
+- **To check**: everything that is an estimate. It is amber in the plan.
+- **My houses**: presets, stored in this browser only. The family house is listed there with an Unlock button.
+- **Share**: a code (`HDH1.…`) or a file that contains the whole house. The other person opens it, edits their own copy, and sends a new code back. A shared code or link contains the house unencrypted, so send it only to people who may see the plans.
+- Keys: V, W, D, N, R, F and T pick tools; arrows move 5 cm; Delete; Ctrl+Z and Ctrl+Y; Esc. While drawing, Shift allows any angle and Alt turns snapping off.
+
+## Files
+| File | Role |
+|---|---|
+| `js/core.js` | State, undo, module registry, geometry, room areas, share code, storage. `HD.normalise()` checks everything that is loaded |
+| `js/modules/*.js` | One file per feature: structure, rooms, objects, roof, terrain |
+| `js/presets/family-house.locked.js` | The digitised house, encrypted (AES-GCM, key from the password with PBKDF2) |
+| `tools/lock-house.cjs` | Makes the encrypted file from `private/family-house.js` with the password in `.env` |
+| `js/plan2d.js`, `js/view3d.js` | The two views. They only draw what the modules give them |
+| `js/tools.js` | Editing tools, shared by both views |
+| `js/ui.js` | Toolbar, side panel, library, sharing |
+| `tests/` | Run with `node --test tests/core.test.cjs` |
+
+## Kept out of git
+`.env` (the password), `private/` (the readable house and the tests that contain its measurements) and `WORKLOG.md` are listed in `.gitignore` and stay on this PC only. After changing `private/family-house.js`, run `node tools/lock-house.cjs`, then `node --test tests/core.test.cjs private/house.test.cjs`. Changes made in the app are saved in the browser, not in these files.
+
+## Data model
+Whole millimetres. x goes right, y goes from the back wall to the street, z is the height from the ±0.00 mark.
+
+`house = { name, levels: [{ z, h, slab, walls, openings, rooms, items, zones }], roof, terrain }`
+
+`est: true` marks an estimate and `note` says why.
+
+## Add a module
+Create `js/modules/name.js`, add it to `index.html` before `plan2d.js`, and call:
+
+```js
+HD.register({
+  id: 'name', title: 'Shown in the House tab',
+  types: ['thing'],            // element types this module owns
+  normalise(house, source) {}, // check and copy its data from a loaded house
+  draw2d(ctx) {},              // push SVG strings to ctx.bottom / ctx.out / ctx.top
+  build3d(ctx) {},             // const g = ctx.solid(); g.box(...); ctx.add(g, 'plaster', ref)
+  fields(ref, element, form) {}, // form.num / text / select / check / button
+  find(ref) {}, remove(ref) {},  // only for data stored outside the levels
+  global: true,                // set when it belongs to the whole house, not to one level
+});
+```
