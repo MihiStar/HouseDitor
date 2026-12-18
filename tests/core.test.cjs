@@ -414,3 +414,22 @@ test('copy attributes: same kind only, place kept, optional settings follow; the
   HD.tool.down(P(2500, 4000, { hit: R('wall', 'w3') })); HD.tool.up(); assert.equal(HD.level().openings.length, n + 1); // on the wall itself: a new door
   HD.setTool('select');
 });
+
+test('recalculate rooms: new spaces get a guessed name, all names get their measured area, open ones are reported', () => {
+  // a 6 x 4 m box (walls 200 thick, measured inside), split at x = 3000; Hall on the left, a bed on the right
+  const W = (id, x1, y1, x2, y2) => ({ id, x1, y1, x2, y2, t: 200 });
+  const h = HD.normalise({ name: 'Box', levels: [{ id: 'g', name: 'G', z: 0, h: 2600,
+    walls: [W('a', 0, 0, 6000, 0), W('b', 6000, 0, 6000, 4000), W('c', 6000, 4000, 0, 4000), W('d', 0, 4000, 0, 0), W('m', 3000, 0, 3000, 4000)],
+    rooms: [{ id: 'r1', name: 'Hall', x: 1500, y: 2000, area: 20 }, { id: 'r2', name: 'Garden', x: 9000, y: 2000 }],
+    items: [{ id: 'i1', kind: 'bed', x: 4000, y: 1000, w: 1400, d: 2000 }] }] });
+  HD.load(h); const L = HD.level('g');
+  const r = HD.recalcRooms(L), a = (x) => +(x.toFixed(2));
+  assert.deepEqual(r.added, ['Bedroom']); assert.deepEqual(r.open, ['Garden']); assert.equal(r.updated, 2);
+  const hall = L.rooms.find((q) => q.name === 'Hall'), bed = L.rooms.find((q) => q.name === 'Bedroom');
+  assert.ok(Math.abs(hall.area - 2.8 * 3.8) < 0.05, String(hall.area)); assert.ok(Math.abs(bed.area - 2.8 * 3.8) < 0.05);
+  assert.ok(bed.x > 3100 && bed.x < 5900 && bed.y > 100 && bed.y < 3900); // its name sits inside the new room
+  // nothing changed: nothing to do; a second partition makes a numbered room
+  assert.deepEqual(HD.recalcRooms(L), { added: [], updated: 0, shared: [], open: ['Garden'] });
+  L.walls.push(W('n', 0, 1000, 3000, 1000));
+  const r2 = HD.recalcRooms(L); assert.deepEqual(r2.added, ['Room 1']); assert.ok(Math.abs(hall.area - a(2.8 * 2.8)) < 0.05);
+});

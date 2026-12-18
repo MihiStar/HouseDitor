@@ -151,6 +151,14 @@
     f.num('Room height', L.h, (v) => { L.h = v; }, 500, 20000); f.num('Floor thickness', L.slab, (v) => { L.slab = v; }, 50, 2000);
     const zone = (kind) => { const b = HD.bounds(L), id = HD.uid('z'), whole = kind === 'floor'; L.zones.push({ id, kind, x: Math.round(whole ? b.x0 : (b.x0 + b.x1) / 2 - 500), y: Math.round(whole ? b.y0 : (b.y0 + b.y1) / 2 - 500), w: Math.round(whole ? b.x1 - b.x0 : 1000), d: Math.round(whole ? b.y1 - b.y0 : 1000) }); S.sel = { type: 'zone', id, level: L.id }; };
     f.button('Add floor slab', () => zone('floor')); f.button('Add floor opening', () => zone('hole'));
+    box.append(h('div', { className: 'btns' }, h('button', { title: 'Find every space enclosed by walls on this level: new spaces get a name (guessed from the objects in them), every name gets its measured area', onclick: () => {
+      let r; HD.edit(() => { r = HD.recalcRooms(L); });
+      const t = [`${r.updated} room ${r.updated === 1 ? 'area' : 'areas'} updated`];
+      if (r.added.length) t.push(`new: ${r.added.join(', ')}`);
+      if (r.shared.length) t.push(`one space, two names: ${r.shared.join('; ')}`);
+      if (r.open.length) t.push(`not enclosed by walls (no area): ${r.open.join(', ')}`);
+      HD.toast(t.join(' · ') + (r.added.length ? '. Click a name to rename it. Ctrl+Z undoes all of it.' : '.'));
+    } }, 'Recalculate rooms and areas')));
     if (HD.clip) box.append(h('div', { className: 'btns' }, h('button', { onclick: doPaste }, 'Paste here (Ctrl+V)')));
   }
 

@@ -60,6 +60,30 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.roomAreas = (L) => {
     const out = {};
     if (!L.walls.length || !L.rooms.length) return out;
+    const { grid, nx, ny, X0, Y0, G } = wallGrid(L);
+    const size = [0], open = [false];
+    L.rooms.forEach((r) => {
+      const i = Math.floor((r.x - X0) / G), j = Math.floor((r.y - Y0) / G);
+      if (i < 0 || j < 0 || i >= nx || j >= ny) return;
+      const s = j * nx + i;
+      if (grid[s] === -1) return;
+      if (!grid[s]) { const f = fill(grid, nx, ny, s, size.length); size.push(f.count * G * G / 1e6); open.push(f.edge); }
+      out[r.id] = open[grid[s]] ? null : size[grid[s]]; // null = not enclosed
+    });
+    return out;
+  };
+  // fills one space from cell s with the number id; edge = it leaks out of the plan (not enclosed)
+  function fill(grid, nx, ny, s, id, cells) {
+    const st = [s]; let count = 0, edge = false; grid[s] = id;
+    while (st.length) {
+      const k = st.pop(), a = k % nx, c = (k - a) / nx; count++; if (cells) cells.push(k);
+      if (a === 0 || c === 0 || a === nx - 1 || c === ny - 1) { edge = true; continue; }
+      for (const q of [k - 1, k + 1, k - nx, k + nx]) if (!grid[q]) { grid[q] = id; st.push(q); }
+    }
+    return { count, edge };
+  }
+  // the plan as a 20 mm grid: -1 = wall or floor opening, 0 = free
+  function wallGrid(L) {
     const G = 20, b = HD.bounds(L), pad = 200, X0 = b.x0 - pad, Y0 = b.y0 - pad;
     const nx = Math.min(3000, Math.ceil((b.x1 - b.x0 + 2 * pad) / G)), ny = Math.min(3000, Math.ceil((b.y1 - b.y0 + 2 * pad) / G));
     const grid = new Int32Array(nx * ny);
@@ -76,25 +100,40 @@ window.HD = { modules: [], builtins: [], locked: [] };
     L.zones.filter((z) => z.kind === 'hole').forEach((z) => { // an opening in the floor is not floor area
       for (let j = Math.max(0, Math.floor((z.y - Y0) / G)); j < Math.min(ny, (z.y + z.d - Y0) / G); j++) for (let i = Math.max(0, Math.floor((z.x - X0) / G)); i < Math.min(nx, (z.x + z.w - X0) / G); i++) grid[j * nx + i] = -1;
     });
-    const size = [0], open = [false];
-    L.rooms.forEach((r) => {
-      const i = Math.floor((r.x - X0) / G), j = Math.floor((r.y - Y0) / G);
-      if (i < 0 || j < 0 || i >= nx || j >= ny) return;
-      const s = j * nx + i;
-      if (grid[s] === -1) return;
-      if (!grid[s]) {
-        const id = size.length, st = [s]; let count = 0, edge = false;
-        grid[s] = id;
-        while (st.length) {
-          const k = st.pop(), a = k % nx, c = (k - a) / nx; count++;
-          if (a === 0 || c === 0 || a === nx - 1 || c === ny - 1) { edge = true; continue; }
-          for (const q of [k - 1, k + 1, k - nx, k + nx]) if (!grid[q]) { grid[q] = id; st.push(q); }
-        }
-        size.push(count * G * G / 1e6); open.push(edge);
-      }
-      out[r.id] = open[grid[s]] ? null : size[grid[s]]; // null = not enclosed
+    return { grid, nx, ny, X0, Y0, G };
+  }
+
+  // Recalculate the rooms of a level from its walls: every enclosed space (from 0.8 m²) gets a name (new spaces get
+  // one guessed from the objects in it), every name gets its measured area as its area. Names stay where they are.
+  const GUESS = [[['bath', 'wc', 'basin'], 'Bathroom'], [['counter'], 'Kitchen'], [['bed'], 'Bedroom'], [['sofa', 'fireplace'], 'Living room'], [['stairs'], 'Stairs'], [['table'], 'Dining room']];
+  HD.recalcRooms = (L) => {
+    const res = { added: [], updated: 0, shared: [], open: [] };
+    if (!L.walls.length) return res;
+    const { grid, nx, ny, X0, Y0, G } = wallGrid(L), cellOf = (x, y) => { const i = Math.floor((x - X0) / G), j = Math.floor((y - Y0) / G); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; };
+    const spaces = [null]; // id -> { area, edge, cells }
+    for (let s = 0; s < grid.length; s++) if (!grid[s]) { const cells = [], f = fill(grid, nx, ny, s, spaces.length, cells); spaces.push({ area: f.count * G * G / 1e6, edge: f.edge, cells }); }
+    const names = new Set(L.rooms.map((r) => r.name)), byId = new Map();
+    L.rooms.forEach((r) => { const k = cellOf(r.x, r.y), id = k < 0 ? 0 : grid[k]; if (id > 0 && !spaces[id].edge) { if (!byId.has(id)) byId.set(id, []); byId.get(id).push(r); } else res.open.push(r.name); });
+    const numbered = () => { let n = 1; while (names.has('Room ' + n)) n++; return 'Room ' + n; };
+    spaces.forEach((sp, id) => {
+      if (!sp || sp.edge || sp.area < 0.8) return;
+      let rs = byId.get(id);
+      if (!rs) { // a space without a name: label it near its middle, named after what stands in it
+        let cx = 0, cy = 0; sp.cells.forEach((k) => { cx += k % nx; cy += Math.floor(k / nx); }); cx /= sp.cells.length; cy /= sp.cells.length;
+        let best = sp.cells[0], bd = Infinity; const mid = Math.round(cy) * nx + Math.round(cx);
+        if (grid[mid] === id) best = mid; else sp.cells.forEach((k) => { const d = (k % nx - cx) ** 2 + (Math.floor(k / nx) - cy) ** 2; if (d < bd) { bd = d; best = k; } });
+        const kinds = new Set(L.items.filter((q) => { const k = cellOf(q.x + q.w / 2, q.y + q.d / 2); return k >= 0 && grid[k] === id; }).map((q) => q.kind));
+        const g = GUESS.find(([ks]) => ks.some((k) => kinds.has(k))); let name = g ? g[1] : numbered();
+        if (name === 'Bathroom' && !kinds.has('bath') && kinds.has('wc') && sp.area < 3) name = 'Toilet';
+        if (g && names.has(name)) { let n = 2; while (names.has(`${name} ${n}`)) n++; name = `${name} ${n}`; }
+        names.add(name);
+        const r = { id: HD.uid('r'), name, x: Math.round(X0 + (best % nx + 0.5) * G), y: Math.round(Y0 + (Math.floor(best / nx) + 0.5) * G), area: null };
+        L.rooms.push(r); rs = [r]; res.added.push(name);
+      } else if (rs.length > 1) res.shared.push(rs.map((r) => r.name).join(' + '));
+      const a = Math.round(sp.area * 100) / 100;
+      rs.forEach((r) => { if (r.area !== a) { r.area = a; res.updated++; } });
     });
-    return out;
+    return res;
   };
 
   // ---------- polygons (outdoor floors) ----------
