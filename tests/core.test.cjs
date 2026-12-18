@@ -368,3 +368,14 @@ test('QR parts: a long code is cut into numbered parts, scanned in any order, an
   assert.equal(HD.qrAdd(null, 'hello').kind, 'none'); assert.equal(HD.qrRead('HDQ1.abcdef.3.2.xx'), null);
   assert.deepEqual(HD.qrParts('HDH1.abc').length, 1);
 });
+
+test('online share: encrypted with a random key, only the link opens it, a changed copy is refused', async () => {
+  const code = await HD.encode(sample()), s = await HD.sealShare(code);
+  assert.match(s.key, /^[\w-]{22}$/); assert.ok(s.data.startsWith('HDE1.') && !s.data.includes(code.slice(5, 40)));
+  assert.equal(await HD.openShare(s.data, s.key), code);
+  const other = await HD.sealShare(code); assert.notEqual(other.data, s.data); // a new key and iv every time
+  await assert.rejects(HD.openShare(s.data, other.key), /could not be opened/);
+  await assert.rejects(HD.openShare(s.data.slice(0, -3) + 'AAA', s.key), /could not be opened/);
+  assert.deepEqual(HD.shareLink(`https://x.example/app/#HDS1.d.3ZTJADBBE.${s.key}`), { svc: 'd', id: '3ZTJADBBE', key: s.key });
+  assert.equal(HD.shareLink('https://x.example/#HDS1.d.abc.short'), null);
+});

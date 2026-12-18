@@ -286,6 +286,39 @@
   }));
   const QR_MAKE = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', QR_READ = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   const OFFLINE = 'The QR tools could not be loaded. They need an internet connection the first time.';
+  // ---------- one short QR code: the house goes encrypted to dpaste.com for 1 day, the key stays in the link ----------
+  const SITE = () => (isOnline() ? location.href.split('#')[0] : 'https://mihistar.github.io/HouseDitor/');
+  const PASTE = { d: { name: 'dpaste.com', url: (id) => `https://dpaste.com/${id}.txt` } };
+  async function upload(code) {
+    const s = await HD.sealShare(code);
+    const r = await fetch('https://dpaste.com/api/v2/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'content=' + encodeURIComponent(s.data) + '&expiry_days=1&syntax=text' });
+    if (r.status === 429) throw new Error('busy');
+    const id = r.ok ? (await r.text()).trim().split('/').pop() : ''; if (!/^[\w-]{3,40}$/.test(id)) throw new Error('upload');
+    return `${SITE()}#HDS1.d.${id}.${s.key}`;
+  }
+  async function fetchShared(link) {
+    const l = HD.shareLink(link), svc = l && PASTE[l.svc]; if (!svc) throw new Error('This is not a HouseDitor share link.');
+    let r; try { r = await fetch(svc.url(l.id)); } catch (e) { throw new Error(`Could not reach ${svc.name}. Check the internet connection and try again.`); }
+    if (r.status === 429) throw new Error(`${svc.name} is busy right now. Wait a minute and try again.`);
+    if (!r.ok) throw new Error('This shared house is no longer online (it is kept for 1 day). Ask for a new QR code.');
+    return HD.decode(await HD.openShare(await r.text(), l.key));
+  }
+  async function shareQR(code) {
+    const msg = h('p', { className: 'qrcount', role: 'status' }, 'Encrypting and uploading…'), pic = h('div', { className: 'qr', role: 'img', 'aria-label': 'QR code' }), box = h('div', {});
+    open(h('h2', {}, 'QR code'), msg, pic, box, h('div', { className: 'btns' }, h('button', { onclick: share }, '‹ Back to Share')));
+    let link;
+    try { link = await upload(code); } catch (e) {
+      msg.textContent = e.message === 'busy' ? 'dpaste.com allows only a few uploads per minute. Wait a minute and press Try again.' : 'The upload did not work (no internet, or dpaste.com is not answering).'; pic.remove();
+      box.replaceChildren(h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => shareQR(code) }, 'Try again'), h('button', { onclick: () => qrShow(code) }, `Show ${HD.qrParts(code).length} QR codes instead (no upload)`)));
+      return;
+    }
+    msg.textContent = 'Scan it with a phone camera, or with Share › Scan QR code on another PC.';
+    try { const make = await need(QR_MAKE, 'qrcode'), q = make(0, 'M'); q.addData(link); q.make(); pic.innerHTML = q.createSvgTag({ cellSize: 6, margin: 4, scalable: true }); } catch (e) { pic.textContent = OFFLINE; }
+    const out = h('textarea', { readOnly: true, value: link, 'aria-label': 'Share link', className: 'short' });
+    box.replaceChildren(out, h('div', { className: 'btns' }, h('button', { onclick: () => copy(link, out) }, 'Copy link')),
+      h('p', {}, 'The house is encrypted in this browser; dpaste.com only stores scrambled text and deletes it after 1 day. The key is inside this QR code and link, so anyone who has them can open the house during that day.'));
+  }
+
   async function qrShow(code) {
     const parts = HD.qrParts(code, isOnline() ? location.href.split('#')[0] : ''), n = parts.length; let k = 0;
     const pic = h('div', { className: 'qr', role: 'img' }), head = h('h2', {}), dots = h('div', { className: 'qrdots' });
@@ -299,7 +332,7 @@
       prev.disabled = next.disabled = n < 2;
     };
     open(head, h('p', { className: 'qrcount' }, n > 1 ? `${n} QR codes to scan` : 'One QR code to scan'), pic, n > 1 ? dots : '', h('div', { className: 'btns' }, prev, next),
-      h('p', {}, `On the other device: HouseDitor › Share › Scan QR codes, then point the camera at ${n > 1 ? `each of the ${n} codes, in any order. It shows which ones are still missing.` : 'the code.'}`),
+      h('p', {}, `On the other device: HouseDitor › Share › Scan QR code, then point the camera at ${n > 1 ? `each of the ${n} codes, in any order. It shows which ones are still missing.` : 'the code.'}`),
       isOnline() ? h('p', {}, 'A phone’s normal camera works too: each code opens HouseDitor and counts itself, and the last one opens the house.') : '',
       h('div', { className: 'btns' }, h('button', { onclick: share }, '‹ Back to Share')));
     dlg.onkeydown = (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); go(k + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(k - 1); } };
@@ -319,7 +352,7 @@
     const video = h('video', { className: 'qrcam', playsInline: true, muted: true, hidden: true }), camMsg = h('p', { className: 'info' });
     const photo = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
     const draw = () => {
-      if (!col) { status.textContent = 'Point the camera at any of the QR codes. The first one tells how many there are.'; boxes.replaceChildren(); return; }
+      if (!col) { status.textContent = 'Point the camera at the QR code. (Several numbered codes: any one first; it tells how many there are.)'; boxes.replaceChildren(); return; }
       const miss = HD.qrMissing(col);
       status.textContent = miss.length ? `${col.n - miss.length} of ${col.n} scanned · still needed: ${miss.join(', ')}` : `All ${col.n} scanned.`;
       boxes.replaceChildren(...Array.from({ length: col.n }, (_, i) => h('span', { className: col.got[i + 1] ? 'on' : '', title: col.got[i + 1] ? 'Scanned' : 'Still needed' }, String(i + 1))));
@@ -328,12 +361,19 @@
       stopCam(); video.hidden = true;
       const code = HD.qrJoin(col);
       if (!code) { col = null; qrSave(null); draw(); HD.toast('One of the codes was misread. Please scan them again.'); return; }
-      try {
-        const house = await HD.decode(code); qrSave(null);
-        result.replaceChildren(h('p', { className: 'qrok' }, `Ready: “${house.name}”`), h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => takeHouse(house, false) }, 'Open it'), h('button', { onclick: (e) => { if (takeHouse(house, true)) e.currentTarget.disabled = true; } }, 'Save as preset')));
-      } catch (e) { col = null; qrSave(null); draw(); HD.toast(e.message); }
+      try { ready(await HD.decode(code)); qrSave(null); } catch (e) { col = null; qrSave(null); draw(); HD.toast(e.message); }
     };
+    function ready(house) {
+      status.textContent = '';
+      result.replaceChildren(h('p', { className: 'qrok' }, `Ready: “${house.name}”`), h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => takeHouse(house, false) }, 'Open it'), h('button', { onclick: (e) => { if (takeHouse(house, true)) e.currentTarget.disabled = true; } }, 'Save as preset')));
+    }
+    let fetching = false;
     const feed = (text) => {
+      if (HD.shareLink(text)) { // one short QR code: fetch the online copy
+        if (fetching) return true; fetching = true; stopCam(); video.hidden = true; status.textContent = 'Downloading the shared house…'; boxes.replaceChildren();
+        fetchShared(text).then(ready, (e) => { status.textContent = e.message; }).finally(() => { fetching = false; });
+        return true;
+      }
       const r = HD.qrAdd(col, text); if (r.kind === 'none') return false;
       col = r.col; qrSave(col);
       if (r.kind === 'restart') HD.toast('That code belongs to another share. Started again with it.');
@@ -358,7 +398,7 @@
       try { const b = await createImageBitmap(f), t = look(jsQR, b, b.width, b.height, true); if (!t || !feed(t)) HD.toast('No HouseDitor QR code found in that photo. Get closer, so one code fills most of the picture.'); }
       catch (e) { HD.toast('That photo could not be read.'); }
     };
-    open(h('h2', {}, 'Scan QR codes'), status, boxes, video, camMsg, result,
+    open(h('h2', {}, 'Scan QR code'), status, boxes, video, camMsg, result,
       h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: startCam }, 'Use the camera'), h('button', { onclick: () => photo.click() }, 'Take a photo'), photo, h('button', { onclick: () => { col = null; qrSave(null); result.replaceChildren(); draw(); } }, 'Start again')));
     draw();
     if (firstText) feed(firstText); // a code opened by a phone's normal camera
@@ -379,9 +419,9 @@
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
     file.onchange = async () => { try { if (replace(HD.normalise(JSON.parse(await file.files[0].text())), { dirty: true })) { dlg.close(); HD.toast('House opened.'); } } catch (e) { HD.toast('This file is not a HouseDitor house.'); } };
     open(h('h2', {}, 'Share this house'), h('p', {}, 'The code contains the whole house. Whoever opens it gets their own copy to edit; send a new code back to share changes.'), out,
-      h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => copy(code, out) }, 'Copy code'), h('button', { onclick: () => qrShow(code) }, `Show as QR codes (${HD.qrParts(code).length})`), h('button', { disabled: !online, onclick: () => copy(location.href.split('#')[0] + '#' + code, out) }, 'Copy link'), h('button', { onclick: () => save(new Blob([JSON.stringify(S.house)], { type: 'application/json' }), fileName('.json')) }, 'Save file'), h('button', { onclick: () => { const d = HD.view3d.snapshot(); if (!d) { HD.toast('The 3D view is not available.'); return; } fetch(d).then((r) => r.blob()).then((b) => save(b, fileName('.png'))); } }, 'Save 3D picture')),
+      h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => copy(code, out) }, 'Copy code'), h('button', { onclick: () => shareQR(code) }, 'QR code'), h('button', { disabled: !online, onclick: () => copy(location.href.split('#')[0] + '#' + code, out) }, 'Copy link'), h('button', { onclick: () => save(new Blob([JSON.stringify(S.house)], { type: 'application/json' }), fileName('.json')) }, 'Save file'), h('button', { onclick: () => { const d = HD.view3d.snapshot(); if (!d) { HD.toast('The 3D view is not available.'); return; } fetch(d).then((r) => r.blob()).then((b) => save(b, fileName('.png'))); } }, 'Save 3D picture')),
       online ? null : h('p', {}, 'Links work once HouseDitor is on a website. Until then, send the code.'),
-      h('h3', {}, 'Open a shared house'), inp, h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => take(false) }, 'Open'), h('button', { onclick: () => take(true) }, 'Save as preset'), h('button', { onclick: () => file.click() }, 'Open file'), file, h('button', { onclick: () => qrScan(true) }, 'Scan QR codes')));
+      h('h3', {}, 'Open a shared house'), inp, h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => take(false) }, 'Open'), h('button', { onclick: () => take(true) }, 'Save as preset'), h('button', { onclick: () => file.click() }, 'Open file'), file, h('button', { onclick: () => qrScan(true) }, 'Scan QR code')));
   }
 
   // ---------- Layers windows: other levels over the active one in 2D; levels, roof and ground in 3D ----------
@@ -470,6 +510,11 @@
   HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); }); HD.on('tool', tools);
 
   async function fromLink() { // a shared link: the code sits after the #
+    if (HD.shareLink(location.hash)) {
+      const t = location.hash; history.replaceState(null, '', location.pathname + location.search); HD.toast('Downloading the shared house…');
+      try { const house = await fetchShared(t); if (replace(house, { dirty: true })) { HD.toast('Shared house opened. This is your own copy.'); return true; } } catch (e) { HD.toast(e.message); }
+      return true;
+    }
     if (/HDQ1\./.test(location.hash)) { const t = location.hash; history.replaceState(null, '', location.pathname + location.search); qrScan(false, t); return true; } // one of several QR codes
     if (!/HDH1\./.test(location.hash)) return false;
     const hash = location.hash; history.replaceState(null, '', location.pathname + location.search); // so a reload keeps later edits

@@ -338,6 +338,25 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.qrMissing = (col) => { const l = []; for (let i = 1; i <= col.n; i++) if (!col.got[i]) l.push(i); return l; };
   HD.qrJoin = (col) => { if (HD.qrMissing(col).length) return null; let s = ''; for (let i = 1; i <= col.n; i++) s += col.got[i]; return fingerprint(s) === col.set ? s : null; };
 
+  // ---------- online share: the code is encrypted here with a random key (AES-GCM, 128 bit), only the scrambled
+  // text goes to a paste service; the key travels in the link after the #, which browsers never send to a server.
+  // Link: <site>#HDS1.<service letter>.<paste id>.<key>
+  HD.sealShare = async (code) => {
+    const raw = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(code)));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    return { key: b64(raw), data: 'HDE1.' + b64(all) };
+  };
+  HD.openShare = async (data, key) => {
+    try {
+      const m = String(data).match(/HDE1\.([\w-]+)/), all = unb64(m[1]), raw = unb64(key); if (raw.length !== 16) throw new Error('key');
+      const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, k, all.slice(12)));
+    } catch (e) { throw new Error('The shared house could not be opened: the link is incomplete or the online copy was changed.'); }
+  };
+  HD.shareLink = (text) => { const m = String(text).match(/HDS1\.([a-z])\.([\w-]{3,40})\.([\w-]{22})/); return m ? { svc: m[1], id: m[2], key: m[3] } : null; };
+
   // ---------- locked presets: AES-GCM, key from the password with PBKDF2-SHA256 ----------
   // Only the locked copy is published; the readable house stays in private/ (see tools/lock-house.cjs).
   const keyFrom = async (password, salt, iter) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter },

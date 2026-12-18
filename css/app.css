@@ -149,3 +149,4 @@ dialog p.qrcount { font-size: 15px; font-weight: 600; color: var(--ink); }
 .qrcam { width: 100%; max-height: 50vh; border-radius: 8px; background: #000; display: block; }
 .qrcam[hidden] { display: none; }
 dialog p.qrok { font-size: 15px; font-weight: 600; color: #1f8a4c; }
+dialog textarea.short { height: 56px; }
