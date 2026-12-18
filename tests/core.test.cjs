@@ -136,3 +136,17 @@ test('box selection works with any test, so the 3D view can use screen boxes', (
   HD.tool.boxSelect((x, y) => x > 2600, true); // add the right part
   assert.deepEqual(HD.selection().map((r) => r.id).sort(), ['i1', 'o1', 'r1', 'w2', 'z1']);
 });
+
+test('objects have their own height: handle in 3D, S then Z, and the usual height until changed', () => {
+  HD.load(two()); HD.state.tool = 'select';
+  const ref = { type: 'item', id: 'i1', level: 'g' }, q = () => HD.find(ref), L = HD.level('g');
+  assert.equal(HD.itemH(q(), L), 750); assert.equal(q().h, undefined); // a table is 75 cm unless changed
+  HD.select(ref);
+  const up = HD.handlesOf(450).find((hd) => hd.h === 'up'); assert.equal(up.z, 780); assert.ok(up.only3d);
+  drag(P(0, 0, { handle: 'up', sy: 500, px: 2 }), P(0, 0, { sy: 400, px: 2 })); // 100 px up, 2 mm per px
+  assert.equal(q().h, 950);
+  HD.tool.start('s'); HD.tool.key('z'); HD.tool.key('2'); HD.tool.key('enter');
+  assert.deepEqual([q().h, q().w, q().d], [1900, 900, 1600]); // only the height
+  assert.equal(HD.normalise({ levels: [{ items: [{ kind: 'wardrobe', h: 2600 }] }] }).levels[0].items[0].h, 2600);
+  HD.undo(); HD.undo(); assert.equal(q().h, undefined);
+});

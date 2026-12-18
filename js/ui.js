@@ -217,7 +217,7 @@
   $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
   const xray = (on) => { HD.xray = on; $('xray').checked = on; HD.emit('layers'); };
   $('xray').onchange = (e) => xray(e.target.checked);
-  HD.on('modal', () => { const m = HD.tool.modal(); $('hint').textContent = m ? `${m.text} · ${m.kind === 'r' ? '' : 'X / Y lock · '}type a number · click or Enter confirms · Esc cancels` : HINTS[S.tool] || ''; });
+  HD.on('modal', () => { const m = HD.tool.modal(); $('hint').textContent = m ? `${m.text} · ${m.kind === 'r' ? '' : m.kind === 's' ? 'X / Y / Z (height) lock · ' : 'X / Y lock · '}type a number · click or Enter confirms · Esc cancels` : HINTS[S.tool] || ''; });
   $('houseName').onchange = (e) => { const v = e.target.value.trim() || 'House'; HD.edit((q) => { q.name = v; }); };
   window.addEventListener('keydown', (e) => {
     if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;

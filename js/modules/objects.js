@@ -25,6 +25,8 @@
       out.push(`<g class="item${on ? ' sel' : ''}${q.est ? ' est' : ''}" data-ref="item|${HD.esc(q.id)}|${HD.esc(L.id)}"${q.rot ? ` transform="rotate(${q.rot} ${cx} ${cy})"` : ''}>${s.join('')}</g>`);
     });
   }
+  // height of an object above its floor: its own, else the usual one for its kind (0 there = the full room height)
+  HD.itemH = (q, L) => q.h || HD.ITEMS[q.kind][3] || L.h;
   const MAT = { column: 'plaster', chimney: 'brick', fireplace: 'brick', bath: 'white', basin: 'white', wc: 'white', radiator: 'white' };
   function build3d(c) {
     const { L } = c;
@@ -42,8 +44,8 @@
         return;
       }
       const { x, y, w, d } = q, roof = HD.state.house.roof; // built upright, then turned around the centre
-      let h = HD.ITEMS[q.kind][3] || L.h; // 0 in the table = full room height
-      if (q.kind === 'chimney') h = c.last && roof && roof.on ? roof.ridgeZ + 800 - L.z : L.h + L.slab; // ends 0.80 m above the ridge
+      let h = HD.itemH(q, L);
+      if (q.kind === 'chimney' && !q.h) h = c.last && roof && roof.on ? roof.ridgeZ + 800 - L.z : L.h + L.slab; // ends 0.80 m above the ridge
       if (q.kind === 'table') {
         g.box(x, y, w, d, L.z + h - 40, L.z + h);
         for (const a of [0, 1]) for (const b of [0, 1]) g.box(x + 60 + a * (w - 180), y + 60 + b * (d - 180), 60, 60, L.z, L.z + h - 40);
@@ -57,6 +59,7 @@
       f.select('Object', q.kind, kinds, (v) => { q.kind = v; });
     }
     f.rect(q);
+    if (q.kind !== 'stairs') f.num('Height', HD.itemH(q, HD.level(ref.level)), (v) => { q.h = v; }, 20, 20000);
     f.num('Angle (°)', q.rot, (v) => { q.rot = ((v % 360) + 360) % 360; }, -3600, 3600, true);
     f.button('Rotate 90°', () => { q.rot = (q.rot + 90) % 360; });
     if (q.kind === 'stairs') {

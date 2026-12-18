@@ -129,6 +129,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
       o.items = list(L.items).filter((i) => has(HD.ITEMS, i.kind)).map((i) => {
         const q = flags(i, { id: ID(i.id, 'i'), kind: i.kind, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, 600, 20, 30000), d: num(i.d, 600, 20, 30000), rot: Number.isFinite(+i.rot) ? ((Math.round(+i.rot * 10) / 10) % 360 + 360) % 360 : 0 }); // degrees, clockwise in the plan
         if (i.label) q.label = str(i.label, '', 60);
+        if (i.h != null && Number.isFinite(+i.h)) q.h = num(i.h, 1000, 20, 20000); // own height; without it the table in HD.ITEMS is used
         if (i.kind === 'stairs') Object.assign(q, { z0: num(i.z0, 0), z1: num(i.z1, o.h + o.slab), dir: ['n', 's', 'e', 'w'].includes(i.dir) ? i.dir : 'n', steps: num(i.steps, 15, 1, 60) });
         return q;
       });

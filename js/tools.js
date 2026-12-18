@@ -74,6 +74,7 @@
     const f = HD.frame(q), at = (a, b, extra) => ({ x: f.cx + (f.ux * a * q.w + f.vx * (b * q.d + (extra || 0))) / 2, y: f.cy + (f.uy * a * q.w + f.vy * (b * q.d + (extra || 0))) / 2 });
     const out = HD.HANDLES.map((h) => Object.assign({ h }, at(...LOCAL[h])));
     if (S.sel.type === 'item') out.push(Object.assign({ h: 'rot', stem: at(0, -1) }, at(0, -1, -2 * off)));
+    if (S.sel.type === 'item' && q.kind !== 'stairs' && HD.itemH) { const L = HD.level(S.sel.level); out.push({ h: 'up', x: f.cx, y: f.cy, z: L.z + HD.itemH(q, L) + 30, only3d: true }); } // height: 3D only
     return out;
   };
   const turn = (deg, p) => ((Math.round((p.alt ? deg : HD.round(deg, 15)) * 10) / 10) % 360 + 360) % 360; // Alt: any angle, else 15° steps
@@ -143,8 +144,12 @@
       },
     };
   }
-  function resizer(handle) {
+  function resizer(handle, p) {
     const q = HD.find(S.sel); if (!q) return null;
+    if (handle === 'up') { // drag up or down on the screen; 5 cm steps, Alt: 1 cm
+      const L = HD.level(S.sel.level), h0 = HD.itemH(q, L), sy0 = p.sy, k = p.px;
+      return (c) => { q.h = Math.max(20, HD.round(h0 + (sy0 - c.sy) * k, c.alt ? 10 : 50)); };
+    }
     if (HD.HANDLES.includes(handle) || handle === 'rot') return rectResizer(q, handle);
     const n = +handle, org = { x: q['x' + (3 - n)], y: q['y' + (3 - n)] }, ops = HD.openingsOf(HD.level(), q).map((z) => [z, z.pos]), ox = q['x' + n], oy = q['y' + n], g = HD.wallGeo(q);
     return (c) => {
@@ -186,6 +191,7 @@
       const r0 = Math.hypot(m.from.x - m.mid.x, m.from.y - m.mid.y) || 1, f = num != null ? num : Math.max(0.01, Math.round((Math.hypot(p.x - m.mid.x, p.y - m.mid.y) / r0) * 100) / 100);
       m.qs.forEach((q, i) => {
         const o = m.orig[i], cx = o.x + o.w / 2, cy = o.y + o.d / 2;
+        if (m.axis === 'z') { if (m.refs[i].type === 'item' && q.kind !== 'stairs') q.h = Math.max(20, R(HD.itemH(o, HD.level(m.refs[i].level)) * f)); return; } // Z: only the height
         if (m.axis !== 'y') q.w = Math.max(50, R(o.w * f)); if (m.axis !== 'x') q.d = Math.max(50, R(o.d * f));
         q.x = R(cx - q.w / 2); q.y = R(cy - q.d / 2);
       });
@@ -209,7 +215,7 @@
     down(p) { // true = the tool uses this press; false = the view may pan or turn
       const t = S.tool, L = HD.level();
       if (t === 'select' || t === 'terrain' || (t === 'zone' && (p.handle || (p.hit && p.hit.type === 'zone')))) {
-        if (p.handle) return begin(p, resizer(p.handle));
+        if (p.handle) return begin(p, resizer(p.handle, p));
         if (t === 'select' && p.ctrl && p.hit) { HD.toggle(p.hit); return true; }
         if (!p.hit) { // select tool, mouse, 2D: drag a box over empty space
           if (t !== 'select' || p.view !== '2d' || !p.mouse) return false;
@@ -256,7 +262,7 @@
     key(k) { // keys while G / R / S runs; true = used
       if (!modal) return false;
       if (k === 'enter') modalEnd(true); else if (k === 'escape') modalEnd(false);
-      else if ((k === 'x' || k === 'y') && modal.kind !== 'r') { modal.axis = modal.axis === k ? null : k; apply(); }
+      else if ((k === 'x' || k === 'y' || (k === 'z' && modal.kind === 's')) && modal.kind !== 'r') { modal.axis = modal.axis === k ? null : k; apply(); }
       else if (/^[0-9.]$/.test(k) || (k === '-' && !modal.typed)) { modal.typed += k; apply(); }
       else if (k === 'backspace') { modal.typed = modal.typed.slice(0, -1); apply(); }
       return true;
