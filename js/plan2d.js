@@ -36,7 +36,13 @@
     if (S.site) { // Site tab: ground, every level faded (walls and outdoor parts, not clickable), then the lot on top
       c.sel = null; c.mid = () => {};
       mods.filter((m) => m.id === 'terrain').forEach((m) => m.draw2d(c));
-      siteGhosts = S.house.levels.map((o) => {
+      const hm = HD.siteHouse || 'outline';
+      if (hm === 'outline') siteGhosts = S.house.levels.map((o) => { // the outer walls only, as a light footprint; outdoor parts faint
+        const ws = o.walls.filter((w) => w.ext).length ? o.walls.filter((w) => w.ext) : o.walls, oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] };
+        mods.filter((m) => m.id === 'outdoor').forEach((m) => m.draw2d(oc));
+        return `<g class="overlay"><g opacity="${o === L ? 0.55 : 0.25}">${ws.map((w) => `<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke-width="${w.t}" class="house-outline"/>`).join('')}</g><g opacity="0.4">${oc.out.join('')}</g></g>`;
+      });
+      else if (hm === 'faded') siteGhosts = S.house.levels.map((o) => {
         const oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] }, om = mods.filter((m) => m.id === 'structure' || m.id === 'outdoor');
         oc.mid = () => om.filter((m) => m.under).forEach((m) => m.draw2d(oc)); om.filter((m) => !m.under).forEach((m) => m.draw2d(oc));
         return `<g class="overlay" opacity="${o === L ? 0.75 : 0.3}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
@@ -54,7 +60,7 @@
       return `<g class="overlay" opacity="${HD.overlay[o.id]}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
     });
     if (HD.layers.dims !== false && !S.site) chains(L, c.top);
-    const r = k * 6;
+    const r = k * (S.site ? 9 : 6); // bigger handles on the Site tab
     if (S.sel && (!S.sel.level || S.sel.level === L.id) && !HD.tool.modal()) HD.handlesOf(k * 30).filter((hd) => !hd.only3d).forEach((hd) => {
       if (hd.mid) c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r * 0.8}" class="handle mid" data-h="${hd.h}"><title>Drag to add a corner</title></circle>`);
       else if (hd.h === 'rot') c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="rot"><title>Drag to turn (Alt: any angle)</title></circle>`);
@@ -67,13 +73,13 @@
       c.top.push(`<path d="${d}" class="preview-poly"/>`);
       if (pp.pts.length > 2) { const a = Math.abs(HD.polyArea(pp.pts)) / 1e6, m = pp.pts.reduce((s, p) => ({ x: s.x + p.x / pp.pts.length, y: s.y + p.y / pp.pts.length }), { x: 0, y: 0 }); c.top.push(`<path d="M${pp.pts[pp.pts.length - 1].x} ${pp.pts[pp.pts.length - 1].y}L${f.x} ${f.y}" class="preview-poly close"/><text x="${m.x}" y="${m.y}" class="t-prev" style="font-size:${k * 14}px">${a.toFixed(1)} m²</text>`); }
       const l = pp.pts.length > 1 ? pp.pts[pp.pts.length - 2] : null, e = pp.pts[pp.pts.length - 1];
-      if (l) c.top.push(`<text x="${(l.x + e.x) / 2}" y="${(l.y + e.y) / 2 - k * 12}" class="t-prev" style="font-size:${k * 13}px">${HD.m(Math.hypot(e.x - l.x, e.y - l.y))} m</text>`);
+      if (l) c.top.push(`<text x="${(l.x + e.x) / 2}" y="${(l.y + e.y) / 2 - k * 12}" class="t-prev" style="font-size:${k * 13}px">${HD.len(Math.hypot(e.x - l.x, e.y - l.y))}</text>`);
       c.top.push(`<circle cx="${f.x}" cy="${f.y}" r="${k * 7}" class="handle"/>`);
     }
     const mq = HD.marquee;
     if (mq) c.top.push(`<rect x="${mq.x0}" y="${mq.y0}" width="${mq.x1 - mq.x0}" height="${mq.y1 - mq.y0}" class="marquee"/>`);
     const p = HD.preview;
-    if (p) c.top.push(`<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke-width="${p.t || 100}" class="preview"/><text x="${(p.x1 + p.x2) / 2}" y="${(p.y1 + p.y2) / 2 - k * 14}" class="t-prev" style="font-size:${k * 13}px">${HD.m(Math.hypot(p.x2 - p.x1, p.y2 - p.y1))} m</text>`);
+    if (p) c.top.push(`<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke-width="${p.t || 100}" class="preview"/><text x="${(p.x1 + p.x2) / 2}" y="${(p.y1 + p.y2) / 2 - k * 14}" class="t-prev" style="font-size:${k * 13}px">${HD.len(Math.hypot(p.x2 - p.x1, p.y2 - p.y1))}</text>`);
     svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
     svg.innerHTML = c.bottom.concat(c.out, over, c.top).join('');
   }

@@ -98,7 +98,7 @@
     const t = T();
     if (ref.type === 'tpoint') {
       f.num('Ground height here', q.z, (v) => { q.z = v; });
-      f.info('Position', `x ${HD.m(t.x0 + (q.k % t.nx) * t.step)} m, y ${HD.m(t.y0 + Math.floor(q.k / t.nx) * t.step)} m`);
+      f.info('Position', `x ${HD.len(t.x0 + (q.k % t.nx) * t.step)}, y ${HD.len(t.y0 + Math.floor(q.k / t.nx) * t.step)}`);
       return;
     }
     if (ref.type === 'cut') {
@@ -112,7 +112,7 @@
     f.info('Single points', 'Pick the Terrain tool, then drag a point up or down in either view, or click it and type a height.');
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
-    f.info('Size', `${HD.m((t.nx - 1) * t.step, 1)} × ${HD.m((t.ny - 1) * t.step, 1)} m`);
+    f.info('Size', `${HD.cm((t.nx - 1) * t.step)} × ${HD.len((t.ny - 1) * t.step)}`);
     f.button('Make the ground bigger', () => HD.extendGround(1)); // one grid step more on every side // gardens, pools further out
     f.button('Add a ramp or pit', () => { t.cuts.push({ id: HD.uid('c'), name: 'Cut', x: Math.round(b.x1 + 1000), y: Math.round(b.y0), w: 3000, d: 3000, z0: -4000, z1: -3000 }); });
   }

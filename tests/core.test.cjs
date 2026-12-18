@@ -258,3 +258,17 @@ test('site: lot drawn, numbers, corners added and removed, typed side length, se
   const again = HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).site; assert.equal(again.sides[0].gates[0].car, true); assert.equal(again.paths[0].pts.length, 4);
   HD.setLevel('g'); assert.equal(HD.state.site, false);
 });
+
+test('lengths in cm; a typed corner angle turns the next side, keeps lengths and closes the lot', () => {
+  assert.equal(HD.cm(4250), '425'); assert.equal(HD.len(4255), '425.5 cm'); assert.equal(HD.cm(-300), '-30');
+  const h = two(); h.site = { pts: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 15000 }, { x: 0, y: 15000 }] };
+  HD.load(h); const s = HD.state.house.site;
+  HD.edit(() => HD.setCornerAngle(1, 100)); // corner 2: was 90°
+  let info = HD.lotInfo();
+  assert.ok(Math.abs(info.angles[1] - 100) < 0.05, String(info.angles[1]));
+  assert.ok(Math.abs(info.edges[0].len - 20000) < 1 && Math.abs(info.edges[1].len - 15000) < 1 && Math.abs(info.edges[2].len - 20000) < 1); // kept
+  assert.deepEqual([s.pts[0], s.pts[1]], [{ x: 0, y: 0 }, { x: 20000, y: 0 }]); // corners before it stay
+  HD.undo(); assert.equal(HD.state.house.site.pts[2].x, 20000);
+  [0, 3].forEach((i) => { HD.edit(() => HD.setCornerAngle(i, 80)); info = HD.lotInfo(); assert.ok(Math.abs(info.angles[i] - 80) < 0.05, `corner ${i + 1}: ${info.angles[i]}`); HD.undo(); }); // first and last corner exact too
+  assert.equal(HD.setCornerAngle(1, 400), false);
+});

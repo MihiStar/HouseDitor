@@ -69,8 +69,14 @@
   const doCopy = () => clipNote(HD.copy());
   const doCut = () => { const n = HD.cut(); if (n) HD.toast(`${n} cut. Ctrl+V pastes on any level.`); else clipNote(0); };
   const doPaste = () => { if (!HD.clip) { HD.toast('Copy something first (Ctrl+C).'); return; } if (S.tool !== 'select') HD.setTool('select'); const n = HD.paste(); HD.toast(`${n} pasted on ${HD.level().name}.`); };
-  function editTab(box) {
-    const q = HD.find(S.sel), L = HD.level();
+  function editTab(box, pin) {
+    const sel = pin || S.sel, q = HD.find(sel), L = HD.level();
+    if (pin) { // a pinned window: only that element, whatever is selected
+      if (!q) { box.append(h('p', { className: 'info' }, 'This element no longer exists.')); return; }
+      box.append(h('h2', {}, titleOf(sel, q))); const n = noteBox(q); if (n) box.append(n);
+      const m = owner(sel); if (m && m.fields) m.fields(sel, q, form(box, sel));
+      return;
+    }
     if (S.group.length > 1) {
       const count = {}; S.group.forEach((r) => { const k = NAMES[r.type] || r.type; count[k] = (count[k] || 0) + 1; });
       box.append(h('h2', {}, `${S.group.length} selected`), h('p', { className: 'info' }, Object.entries(count).map(([k, n]) => `${n} × ${k}`).join(', ') + '. Drag one of them or use the arrow keys to move them together. Ctrl-click takes one out.'));
@@ -122,7 +128,54 @@
     ({ edit: editTab, house: houseTab, check: checkTab })[tab](box); box.scrollTop = keep ? y : 0;
     document.querySelectorAll('[data-tab][role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     $('nCheck').textContent = checks().length || '';
+    wins.forEach(drawWin);
   }
+
+  // ---------- floating windows: any panel can be popped out, moved, resized; Pin keeps an Edit window on its element ----------
+  const wins = [], WTITLE = { edit: 'Edit', house: 'House', check: 'To check', site: 'Site data', layers2d: 'Layers (2D)', layers3d: 'Layers (3D)' };
+  const geo = (() => { try { return JSON.parse(localStorage.getItem('hd.wins')) || {}; } catch (e) { return {}; } })();
+  const saveGeo = () => { try { localStorage.setItem('hd.wins', JSON.stringify(geo)); } catch (e) { /* private mode */ } };
+  let zTop = 60;
+  function drawWin(w) {
+    const y = w.body.scrollTop; w.body.replaceChildren();
+    if (w.kind === 'edit') editTab(w.body, w.pin);
+    else if (w.kind === 'house') houseTab(w.body);
+    else if (w.kind === 'check') checkTab(w.body);
+    else if (w.kind === 'site') HD.sitePanel(form(w.body), w.body, h);
+    else if (w.kind === 'layers2d') layersInto(w.body);
+    else if (w.kind === 'layers3d') layers3dInto(w.body);
+    w.body.scrollTop = y;
+    const q = w.pin && HD.find(w.pin); w.title.textContent = w.pin ? `📌 ${q ? titleOf(w.pin, q) : 'Removed'}` : WTITLE[w.kind];
+    if (w.pinBtn) { w.pinBtn.setAttribute('aria-pressed', String(!!w.pin)); w.pinBtn.title = w.pin ? 'Unpin: follow the selection again' : 'Pin: keep showing this element'; }
+  }
+  const front = (w) => { w.el.style.zIndex = String(++zTop); };
+  function closeWin(w) { wins.splice(wins.indexOf(w), 1); w.el.remove(); if (w.onClose) w.onClose(); }
+  HD.openWindow = (kind, opt) => {
+    opt = opt || {};
+    const one = kind !== 'edit' && wins.find((k) => k.kind === kind); if (one) { front(one); return one; } // one of each, except Edit windows
+    const g = Object.assign({ x: Math.max(10, innerWidth - 700 - wins.length * 24), y: 90 + wins.length * 24, w: 330, h: 420 }, geo[kind], opt.at || {});
+    g.x = HD.clamp(g.x, 0, Math.max(0, innerWidth - 120)); g.y = HD.clamp(g.y, 0, Math.max(0, innerHeight - 60));
+    const title = h('span', { className: 'wt' }), body = h('div', { className: 'wbody' }), w = { kind, pin: opt.pin || null, body, title, onClose: opt.onClose };
+    const pinBtn = kind === 'edit' ? h('button', { className: 'wbtn', onclick: () => { w.pin = w.pin ? null : S.sel && S.group.length < 2 ? Object.assign({}, S.sel) : null; if (!w.pin && !S.sel) HD.toast('Select something first, then pin it.'); drawWin(w); } }, '📌') : null;
+    const close = h('button', { className: 'wbtn', title: 'Close', 'aria-label': 'Close window', onclick: () => closeWin(w) }, '×');
+    const bar = h('div', { className: 'wbar' }, title, pinBtn, close);
+    w.pinBtn = pinBtn;
+    w.el = h('section', { className: 'win', role: 'dialog', 'aria-label': WTITLE[kind] }, bar, body);
+    Object.assign(w.el.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' });
+    document.body.append(w.el); wins.push(w); front(w);
+    w.el.addEventListener('pointerdown', () => front(w));
+    bar.addEventListener('pointerdown', (e) => { // drag by the title bar
+      if (e.target.closest('button')) return;
+      const r = w.el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top; bar.setPointerCapture(e.pointerId);
+      const mv = (ev) => { w.el.style.left = HD.clamp(ev.clientX - ox, -r.width + 80, innerWidth - 80) + 'px'; w.el.style.top = HD.clamp(ev.clientY - oy, 0, innerHeight - 40) + 'px'; };
+      const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); remember(); };
+      bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
+    });
+    const remember = () => { const r = w.el.getBoundingClientRect(); geo[kind] = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; saveGeo(); };
+    let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(remember, 300); }).observe(w.el);
+    drawWin(w); return w;
+  };
+  HD.windows = () => wins.map((w) => ({ kind: w.kind, pin: w.pin }));
   const show = (t) => { tab = t; panel(); };
 
   // ---------- library and sharing ----------
@@ -180,12 +233,10 @@
       h('h3', {}, 'Open a shared house'), inp, h('div', { className: 'btns' }, h('button', { className: 'primary', onclick: () => take(false) }, 'Open'), h('button', { onclick: () => take(true) }, 'Save as preset'), h('button', { onclick: () => file.click() }, 'Open file'), file));
   }
 
-  // ---------- Layers: other levels shown over the active one in 2D, each with its own opacity ----------
-  const pop = $('layersPop'), lbtn = $('layersBtn');
-  function layersPop() {
-    if (pop.hidden) return;
+  // ---------- Layers windows: other levels over the active one in 2D; levels, roof and ground in 3D ----------
+  function layersInto(box) {
     const rows = S.house.levels.slice().reverse().map((L) => {
-      const act = L.id === S.level, v = HD.overlay[L.id], on = act || v != null;
+      const act = L.id === S.level && !S.site, v = HD.overlay[L.id], on = act || v != null;
       const pct = h('output', {}, act ? '' : Math.round((v == null ? 0.35 : v) * 100) + '%');
       const r = h('input', { type: 'range', min: '10', max: '100', step: '5', value: String(Math.round((v == null ? 0.35 : v) * 100)), disabled: act || !on, 'aria-label': 'Opacity of ' + L.name });
       const c = h('input', { type: 'checkbox', checked: on, disabled: act });
@@ -193,13 +244,9 @@
       r.oninput = () => { HD.overlay[L.id] = r.value / 100; pct.textContent = r.value + '%'; HD.emit('layers'); };
       return h('div', { className: 'lay' }, h('label', {}, c, act ? L.name + ' (editing)' : L.name), act ? h('span', {}) : r, pct);
     });
-    pop.replaceChildren(h('h3', {}, 'Show levels on top'), h('p', {}, 'Only the level you are editing can be changed. Clicks go through the others.'), ...rows);
+    box.append(h('p', { className: 'info' }, 'Levels shown over the one you edit. Only the level you edit can be changed; clicks go through the others.'), ...rows);
   }
-  lbtn.onclick = () => { pop.hidden = !pop.hidden; lbtn.setAttribute('aria-expanded', String(!pop.hidden)); lbtn.setAttribute('aria-pressed', String(!pop.hidden)); layersPop(); };
-  // the same in 3D: every level, the roof and the ground; all shown and solid unless changed
-  const pop3 = $('layers3dPop'), lbtn3 = $('layers3dBtn');
-  function layers3dPop() {
-    if (pop3.hidden) return;
+  function layers3dInto(box) {
     const row = (id, name) => {
       const v = Object.assign({ on: true, o: 1 }, HD.vis3d[id]), set = (k, val) => { HD.vis3d[id] = Object.assign({ on: true, o: 1 }, HD.vis3d[id], { [k]: val }); HD.emit('layers'); };
       const pct = h('output', {}, Math.round(v.o * 100) + '%');
@@ -213,17 +260,26 @@
     if (S.house.roof) rows.push(row('roof', 'Roof'));
     S.house.levels.slice().reverse().forEach((L) => rows.push(row(L.id, L.name)));
     if (S.house.terrain) rows.push(row('terrain', 'Ground'));
-    pop3.replaceChildren(h('h3', {}, 'Show in 3D'), h('p', {}, 'Untick to hide, slide to see through. See-through parts cannot be clicked.'), ...rows);
+    box.append(h('p', { className: 'info' }, 'Untick to hide, slide to see through. See-through parts cannot be clicked.'), ...rows);
   }
-  lbtn3.onclick = () => { pop3.hidden = !pop3.hidden; lbtn3.setAttribute('aria-expanded', String(!pop3.hidden)); lbtn3.setAttribute('aria-pressed', String(!pop3.hidden)); layers3dPop(); };
+  // the Layers buttons open (or close) their window next to the button
+  const toggleWin = (kind, btn) => {
+    const w = wins.find((k) => k.kind === kind);
+    if (w) { closeWin(w); return; }
+    const r = btn.getBoundingClientRect();
+    HD.openWindow(kind, { at: geo[kind] ? {} : { x: r.left, y: Math.max(10, r.top - 340), w: 330, h: 320 }, onClose: () => btn.setAttribute('aria-pressed', 'false') });
+    btn.setAttribute('aria-pressed', 'true');
+  };
+  $('layersBtn').onclick = (e) => toggleWin('layers2d', e.currentTarget);
+  $('layers3dBtn').onclick = (e) => toggleWin('layers3d', e.currentTarget);
   $('orthoBtn').onclick = () => { HD.view3d.key('Numpad5'); };
   HD.on('camera', () => $('orthoBtn').setAttribute('aria-pressed', String(HD.view3d.ortho())));
-  HD.on('level', () => { layersPop(); layers3dPop(); }); HD.on('load', () => { layersPop(); layers3dPop(); }); HD.on('change', (o) => { if (!o || !o.live) { layersPop(); layers3dPop(); } });
 
   // ---------- wiring ----------
   function view(v) { $('stage').dataset.view = v; document.querySelectorAll('[data-view]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.view === v)); }); }
   document.querySelectorAll('button[data-view]').forEach((b) => { b.onclick = () => view(b.dataset.view); });
-  document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
+  document.querySelectorAll('.tabs button[data-tab]').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
+  $('popout').onclick = () => { const w = HD.openWindow(S.site && tab === 'edit' && !S.sel ? 'site' : tab); if (w.kind === 'edit' && S.sel && S.group.length < 2) { w.pin = Object.assign({}, S.sel); drawWin(w); } };
   document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => HD.view3d.look(b.dataset.cam); });
   $('undo').onclick = HD.undo; $('redo').onclick = HD.redo; $('library').onclick = library; $('share').onclick = share;
   $('zin').onclick = () => HD.plan.zoomBy(0.8); $('zout').onclick = () => HD.plan.zoomBy(1.25); $('zfit').onclick = HD.plan.fit;

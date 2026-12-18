@@ -116,7 +116,7 @@
       const nums = () => { // area in the middle, length along every side
         const l = HD.outLocal(q), m = labelAt(l), fs = Math.max(150, Math.min(230, Math.sqrt(HD.outArea(q)) * 55));
         s.push(`<text x="${m.x}" y="${m.y - fs * 0.35}" class="t-open halo od-name" style="font-size:${fs * 0.8}px">${HD.esc(q.label || KINDS[q.kind][0].split(/ [/(]/)[0])} ${HD.z(HD.outBase(L, q))}</text><text x="${m.x}" y="${m.y + fs * 0.75}" class="t-room halo" style="font-size:${fs}px">${HD.outArea(q).toFixed(1)} m²</text>`);
-        if (c.labels) l.forEach((p, i) => { const k = l[(i + 1) % l.length], len = Math.hypot(k.x - p.x, k.y - p.y); if (len < 300) return; const mx = (p.x + k.x) / 2, my = (p.y + k.y) / 2, ox = mx - m.x, oy = my - m.y, ol = Math.hypot(ox, oy) || 1; s.push(`<text x="${mx + ox / ol * 190}" y="${my + oy / ol * 190 + 55}" class="t-open halo od-len">${HD.m(len)}</text>`); });
+        if (c.labels) l.forEach((p, i) => { const k = l[(i + 1) % l.length], len = Math.hypot(k.x - p.x, k.y - p.y); if (len < 300) return; const mx = (p.x + k.x) / 2, my = (p.y + k.y) / 2, ox = mx - m.x, oy = my - m.y, ol = Math.hypot(ox, oy) || 1; s.push(`<text x="${mx + ox / ol * 190}" y="${my + oy / ol * 190 + 55}" class="t-open halo od-len">${HD.cm(len)}</text>`); });
       };
       if (q.kind === 'floor') {
         const l = HD.outLocal(q); s.push(`<path d="M${l.map((p) => `${p.x} ${p.y}`).join('L')}Z" class="od od-deck od-${q.mat}"/>`);
@@ -273,7 +273,7 @@
     const c = HD.outdoorCalc(HD.state.house), h = HD.state.house;
     if (!c.rows.length) { f.info('', 'No terraces, decks, outdoor floors or pools yet. Draw one with the Outdoor floor tool (O) or pick it from the Outdoor list.'); return; }
     f.table(['Where', 'Surface', 'Area', 'Height'], c.rows.map((r) => [`${r.name} · ${r.level.split(' (')[0]}`, r.kind === 'pool' ? `Pool, ${r.volume.toFixed(1)} m³` : HD.OUTMATS[r.mat] || r.mat, `${r.area.toFixed(2)} m²`, HD.z(r.z)]), (i) => { const r = c.rows[i], L = h.levels.find((k) => k.name === r.level && k.outdoor.some((q) => q.id === r.id)); if (L) HD.select({ type: 'out', id: r.id, level: L.id }); });
-    f.table(['Surface', 'Area', 'Posts', 'Railing'], Object.entries(c.tot).map(([m, t]) => [HD.OUTMATS[m] || m, `${t.area.toFixed(2)} m²`, String(t.posts), t.rail ? `${t.rail.toFixed(1)} m` : '–']).concat([['All', `${c.area.toFixed(2)} m²`, '', '']]));
+    f.table(['Surface', 'Area', 'Posts', 'Railing'], Object.entries(c.tot).map(([m, t]) => [HD.OUTMATS[m] || m, `${t.area.toFixed(2)} m²`, String(t.posts), t.rail ? HD.len(t.rail * 1000) : '–']).concat([['All', `${c.area.toFixed(2)} m²`, '', '']]));
     f.num('Waste and cutting (%)', c.waste, (v) => { h.calc = Object.assign({}, h.calc, { waste: v }); }, 0, 100, true);
     if (c.est.length) f.table(['To order (estimate)', 'Amount', ''], c.est.map(([a, n, u]) => [a, String(n), u]));
     f.info('', 'A rough estimate from the areas, not a builder\'s quote: check sizes with your supplier.');

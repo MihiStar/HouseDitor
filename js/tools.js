@@ -221,7 +221,7 @@
       let dx = p.x - m.from.x, dy = p.y - m.from.y;
       if (num != null) { if (m.axis === 'y') { dx = 0; dy = num * 10; } else { dx = num * 10; dy = 0; } }
       if (m.axis === 'x') dy = 0; if (m.axis === 'y') dx = 0;
-      m.move({ x: m.from.x + dx, y: m.from.y + dy, alt }); m.text = `Move ${HD.m(grid(dx, { alt }))} m, ${HD.m(grid(dy, { alt }))} m`;
+      m.move({ x: m.from.x + dx, y: m.from.y + dy, alt }); m.text = `Move ${HD.len(grid(dx, { alt }))}, ${HD.len(grid(dy, { alt }))}`;
     } else if (m.kind === 'r') {
       const a0 = Math.atan2(m.from.y - m.mid.y, m.from.x - m.mid.x), a1 = Math.atan2(p.y - m.mid.y, p.x - m.mid.x);
       const d = num != null ? num : turn((a1 - a0) * 180 / Math.PI, { alt });

@@ -23,6 +23,9 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.round = (v, s) => Math.round(v / s) * s;
   HD.uid = (p) => p + Math.random().toString(36).slice(2, 8);
   HD.m = (mm, d) => (mm / 1000).toFixed(d == null ? 2 : d);
+  // lengths are shown in centimetres everywhere (like the drawings); areas in m², height marks as ±0.00 in metres
+  HD.cm = (mm) => { const v = Math.round(mm / 10 * 10) / 10; return String(Number.isInteger(v) ? v : v.toFixed(1)); };
+  HD.len = (mm) => HD.cm(mm) + ' cm';
   HD.z = (mm) => (mm === 0 ? '±' : mm > 0 ? '+' : '−') + HD.m(Math.abs(mm));
 
   // ---------- geometry ----------

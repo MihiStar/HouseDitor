@@ -62,6 +62,23 @@
   // a side's length typed in: its end corner moves along the side, the others stay
   HD.setSideLength = (i, len) => { const s = site(), a = s.pts[i], b = s.pts[(i + 1) % s.pts.length], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = Math.round(a.x + (b.x - a.x) / l * len); b.y = Math.round(a.y + (b.y - a.y) / l * len); HD.fitGround(); };
 
+  // a corner angle typed in: the side after the corner turns (lengths stay), the corners after it follow,
+  // and the side back to the start closes the lot. At the first and last corner the side before them closes instead.
+  HD.setCornerAngle = (i, deg) => {
+    const st = site(), n = st.pts.length; if (n < 3 || !(deg > 1 && deg < 359)) return false;
+    const shift = i === 0 ? 2 : i === n - 1 ? 1 : 0; // turn the list so the corner is not first or last
+    const P = st.pts.slice(shift).concat(st.pts.slice(0, shift)), j = (i - shift + n) % n, s0 = Math.sign(HD.polyArea(P)) || 1;
+    const len = P.map((p, k) => Math.hypot(P[(k + 1) % n].x - p.x, P[(k + 1) % n].y - p.y)), dir = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+    const turn = P.map((p, k) => { const a = dir(P[(k + n - 1) % n], p), b = dir(p, P[(k + 1) % n]); let t = b - a; while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI; return t; }); // turning at each corner
+    turn[j] = s0 * (Math.PI - deg * Math.PI / 180); // inside angle -> turn
+    let a = dir(P[j - 1], P[j]);
+    for (let k = j; k < n - 1; k++) { a += turn[k]; P[k + 1] = { x: Math.round(P[k].x + Math.cos(a) * len[k]), y: Math.round(P[k].y + Math.sin(a) * len[k]) }; }
+    const back = P.slice(n - shift).concat(P.slice(0, n - shift)); back.forEach((p, k) => { st.pts[k].x = p.x; st.pts[k].y = p.y; });
+    HD.fitGround(); return true;
+  };
+  // how the house shows on the Site tab: outline (default), faded plans, or hidden
+  HD.siteHouse = (() => { try { return localStorage.getItem('hd.siteHouse') || 'outline'; } catch (e) { return 'outline'; } })();
+
   // ---------- 2D ----------
   const path = (pts) => 'M' + pts.map((p) => `${Math.round(p.x)} ${Math.round(p.y)}`).join('L') + 'Z';
   function draw2d(c) {
@@ -79,13 +96,18 @@
         for (let k = 0; k + 1 < cuts.length; k++) { const a = cuts[k], b = cuts[k + 1], mid = (a + b) / 2; if (b - a < 1 || sd.gates.some((gt) => Math.abs(gt.pos - mid) < gt.w / 2)) continue; out.push(`<path d="M${e.a.x + g.ux * a} ${e.a.y + g.uy * a}L${e.a.x + g.ux * b} ${e.a.y + g.uy * b}" class="sd-${sd.kind}"/>`); }
         sd.gates.forEach((gt) => { const a = gt.pos - gt.w / 2, p = { x: e.a.x + g.ux * a, y: e.a.y + g.uy * a }; out.push(`<path d="M${p.x} ${p.y}l${g.ux * gt.w} ${g.uy * gt.w}" class="gate${gt.car ? ' car' : ''}"/>`); });
       }
-      if (on) out.push(`<path d="M${e.a.x} ${e.a.y}L${e.b.x} ${e.b.y}" class="hit side${i === sel ? ' sel' : ''}" stroke-width="${Math.max(300, c.px * 14)}" data-ref="side|${i}|"/>`);
-      if (on || c.labels) { const m = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, inside = HD.inPoly(s.pts, m.x + g.nx * 50, m.y + g.ny * 50) ? -1 : 1; c.top.push(`<text x="${m.x + g.nx * 380 * inside}" y="${m.y + g.ny * 380 * inside + 60}" class="t-open halo lot-len">${HD.m(e.len)}</text>`); }
+      if (on) out.push(`<path d="M${e.a.x} ${e.a.y}L${e.b.x} ${e.b.y}" class="hit side${i === sel ? ' sel' : ''}" stroke-width="${Math.max(400, c.px * 26)}" data-ref="side|${i}|"><title>Side ${i + 1}: ${HD.len(e.len)}. Click to edit.</title></path>`);
+      if (on || c.labels) { const m = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }, inside = HD.inPoly(s.pts, m.x + g.nx * 50, m.y + g.ny * 50) ? -1 : 1; c.top.push(`<text x="${m.x + g.nx * 380 * inside}" y="${m.y + g.ny * 380 * inside + 60}" class="t-open halo lot-len">${HD.cm(e.len)}</text>`); }
     });
     if (on) {
-      info.angles.forEach((a, i) => { const p = s.pts[i]; if (Math.abs(a - 90) > 0.5) c.top.push(`<text x="${p.x}" y="${p.y - 260}" class="t-open halo lot-ang">${a.toFixed(1)}°</text>`); });
-      const m = s.pts.reduce((a, p) => ({ x: a.x + p.x / s.pts.length, y: a.y + p.y / s.pts.length }), { x: 0, y: 0 });
-      c.top.push(`<text x="${m.x}" y="${HD.bounds(HD.level()).y0 - 2600}" class="t-room halo lot-area">Lot ${info.area.toFixed(0)} m²</text>`);
+      info.angles.forEach((a, i) => { // inside the corner, along the line that halves it
+        const p = s.pts[i], A = s.pts[(i + s.pts.length - 1) % s.pts.length], B = s.pts[(i + 1) % s.pts.length], la = Math.hypot(A.x - p.x, A.y - p.y) || 1, lb = Math.hypot(B.x - p.x, B.y - p.y) || 1;
+        let bx = (A.x - p.x) / la + (B.x - p.x) / lb, by = (A.y - p.y) / la + (B.y - p.y) / lb; const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
+        if (!HD.inPoly(s.pts, p.x + bx * 100, p.y + by * 100)) { bx = -bx; by = -by; }
+        const d = c.px * 34; c.top.push(`<text x="${p.x + bx * d}" y="${p.y + by * d + c.px * 4}" class="t-open halo lot-ang" style="font-size:${c.px * 11}px">${a.toFixed(1)}°</text>`);
+      });
+      const ys = s.pts.map((p) => p.y), xs = s.pts.map((p) => p.x);
+      c.top.push(`<text x="${(Math.min(...xs) + Math.max(...xs)) / 2}" y="${Math.max(...ys) - c.px * 22}" class="t-room halo lot-area" style="font-size:${c.px * 15}px">Lot ${info.area.toFixed(1)} m²</text>`);
       HD.siteViolations().forEach((v) => v.pts.forEach((p) => c.top.push(`<circle cx="${p.x}" cy="${p.y}" r="${c.px * 9}" class="violation"><title>${HD.esc(v.what)} crosses the setback line</title></circle>`)));
     }
   }
@@ -153,13 +175,25 @@
     const s = site(), info = HD.lotInfo();
     if (!info) {
       f.info('', 'No lot yet. Draw it corner by corner with the Lot tool (L), or start with a rectangle around the house and adjust it.');
-      f.button('Rectangle around the house (+5 m)', () => { const b = HD.houseBounds(); HD.setLot([{ x: b.x0 - 5000, y: b.y0 - 5000 }, { x: b.x1 + 5000, y: b.y0 - 5000 }, { x: b.x1 + 5000, y: b.y1 + 5000 }, { x: b.x0 - 5000, y: b.y1 + 5000 }]); });
+      f.button('Rectangle around the house (+500 cm)', () => { const b = HD.houseBounds(); HD.setLot([{ x: b.x0 - 5000, y: b.y0 - 5000 }, { x: b.x1 + 5000, y: b.y0 - 5000 }, { x: b.x1 + 5000, y: b.y1 + 5000 }, { x: b.x0 - 5000, y: b.y1 + 5000 }]); });
     } else {
-      f.info('Lot area', `${info.area.toFixed(1)} m²`); f.info('Boundary length', `${info.perimeter.toFixed(2)} m`);
-      f.table(['Side', 'Length', 'Corner', 'On it'], info.edges.map((e, i) => [String(i + 1), `${HD.m(e.len)} m`, `${info.angles[i].toFixed(1)}°`, SIDEKINDS[s.sides[i].kind].split(' (')[0] + (s.sides[i].gates.length ? ` + ${s.sides[i].gates.length} gate${s.sides[i].gates.length > 1 ? 's' : ''}` : '')]), (i) => HD.select({ type: 'side', id: String(i) }));
-      f.info('', 'Click a side (in the plan or the list) to set its length, fence, wall, hedge or gates.');
+      f.info('Lot area', `${info.area.toFixed(1)} m²`); f.info('Boundary length', HD.len(info.perimeter * 1000));
+      // one table to edit every side: length (cm), the angle at its start corner, what stands on it
+      const inp = (v, step, set, label) => { const i = h('input', { type: 'number', step, value: String(v), 'aria-label': label, className: 'cell' }); i.onchange = () => { const x = parseFloat(i.value); if (Number.isFinite(x)) HD.edit(() => set(x)); }; return i; };
+      const sel = S.sel && S.sel.type === 'side' ? +S.sel.id : -1;
+      f.table(['Side', 'Length (cm)', 'Angle (°)', 'On it'], info.edges.map((e, i) => {
+        const k = h('select', { className: 'cell', 'aria-label': `What stands on side ${i + 1}` }); Object.keys(SIDEKINDS).forEach((v) => k.append(h('option', { value: v, selected: s.sides[i].kind === v }, SIDEKINDS[v].split(' (')[0])));
+        k.onchange = () => HD.edit(() => { s.sides[i].kind = k.value; });
+        const g = s.sides[i].gates.length;
+        return [h('button', { className: 'cell-btn' + (i === sel ? ' on' : ''), title: g ? `Side ${i + 1} with ${g} gate${g > 1 ? 's' : ''}: select it (gates, height)` : `Select side ${i + 1} (gates, height)`, onclick: () => HD.select({ type: 'side', id: String(i) }) }, String(i + 1) + (g ? ` +${g}` : '')),
+          inp(HD.cm(e.len), 'any', (x) => HD.setSideLength(i, x * 10), `Length of side ${i + 1} in cm`), inp(info.angles[i].toFixed(1), 'any', (x) => HD.setCornerAngle(i, x), `Angle at corner ${i + 1}`), k];
+      }));
+      f.info('', 'Angle = the inside angle where the side starts. Changing it turns that side; lengths stay and the last side closes the lot. Click a side number for its height and gates.');
     }
     f.num('Setback from the boundary', s.setback, (v) => { s.setback = v; }, 0, 50000);
+    const hs = h('select', { 'aria-label': 'How the house shows on the Site tab' }); [['outline', 'Outline'], ['faded', 'Faded plans'], ['hidden', 'Hidden']].forEach(([v, t]) => hs.append(h('option', { value: v, selected: HD.siteHouse === v }, t)));
+    hs.onchange = () => { HD.siteHouse = hs.value; try { localStorage.setItem('hd.siteHouse', hs.value); } catch (e) { /* private mode */ } HD.emit('layers'); };
+    box.append(h('label', { className: 'f wide' }, h('span', {}, 'House on this tab'), hs));
     const bad = HD.siteViolations();
     if (info) { if (bad.length) box.append(h('div', { className: 'note' }, 'Crossing the setback line: ' + bad.map((v) => v.what).join(', ') + '. Marked red in the plan.')); else f.info('', s.setback ? 'The house, pools and gazebos keep the setback.' : 'No setback set.'); }
     if (s.paths.length) f.table(['Path / driveway', 'Surface', 'Area'], s.paths.map((q, i) => [`Path ${i + 1}`, PATHMATS[q.mat], `${(Math.abs(HD.polyArea(q.pts)) / 1e6).toFixed(1)} m²`]), (i) => HD.select({ type: 'path', id: s.paths[i].id }));
