@@ -32,19 +32,32 @@
     if (!S.house || !svg) return;
     const L = HD.level(), k = px(), c = { L, sel: S.sel, px: k, live, labels: k < 24, mode: S.tool, bottom: [], out: [], top: [] };
     const mods = HD.active().filter((m) => m.draw2d);
-    c.mid = () => mods.filter((m) => m.under).forEach((m) => m.draw2d(c));
-    mods.filter((m) => !m.under).forEach((m) => m.draw2d(c));
+    let siteGhosts = [];
+    if (S.site) { // Site tab: ground, every level faded (walls and outdoor parts, not clickable), then the lot on top
+      c.sel = null; c.mid = () => {};
+      mods.filter((m) => m.id === 'terrain').forEach((m) => m.draw2d(c));
+      siteGhosts = S.house.levels.map((o) => {
+        const oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] }, om = mods.filter((m) => m.id === 'structure' || m.id === 'outdoor');
+        oc.mid = () => om.filter((m) => m.under).forEach((m) => m.draw2d(oc)); om.filter((m) => !m.under).forEach((m) => m.draw2d(oc));
+        return `<g class="overlay" opacity="${o === L ? 0.75 : 0.3}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
+      });
+      c.sel = S.sel; mods.filter((m) => m.id === 'site').forEach((m) => m.draw2d(c));
+    } else {
+      c.mid = () => mods.filter((m) => m.under).forEach((m) => m.draw2d(c));
+      mods.filter((m) => !m.under).forEach((m) => m.draw2d(c));
+    }
     // other levels shown over this one (Layers button): faded, and clicks go through them
-    const over = S.house.levels.filter((o) => o !== L && HD.overlay[o.id] != null).map((o) => {
+    const over = S.site ? siteGhosts : S.house.levels.filter((o) => o !== L && HD.overlay[o.id] != null).map((o) => {
       const oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] }, om = mods.filter((m) => !m.global);
       oc.mid = () => om.filter((m) => m.under).forEach((m) => m.draw2d(oc));
       om.filter((m) => !m.under).forEach((m) => m.draw2d(oc));
       return `<g class="overlay" opacity="${HD.overlay[o.id]}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
     });
-    if (HD.layers.dims !== false) chains(L, c.top);
+    if (HD.layers.dims !== false && !S.site) chains(L, c.top);
     const r = k * 6;
     if (S.sel && (!S.sel.level || S.sel.level === L.id) && !HD.tool.modal()) HD.handlesOf(k * 30).filter((hd) => !hd.only3d).forEach((hd) => {
-      if (hd.h === 'rot') c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="rot"><title>Drag to turn (Alt: any angle)</title></circle>`);
+      if (hd.mid) c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r * 0.8}" class="handle mid" data-h="${hd.h}"><title>Drag to add a corner</title></circle>`);
+      else if (hd.h === 'rot') c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="rot"><title>Drag to turn (Alt: any angle)</title></circle>`);
       else if (S.sel.type === 'wall') c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r}" class="handle" data-h="${hd.h}"/>`);
       else { const q = HD.find(S.sel); c.top.push(`<rect x="${hd.x - r}" y="${hd.y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd.h}"${q.rot ? ` transform="rotate(${q.rot} ${hd.x} ${hd.y})"` : ''}/>`); }
     });
@@ -66,7 +79,7 @@
   }
   const queue = (live) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render(live)); };
   const fit = () => {
-    const b = HD.bounds(HD.level()), p = 2300;
+    const b = S.site && HD.siteBounds ? HD.siteBounds() : HD.bounds(HD.level()), p = 2300;
     box = { x: b.x0 - p, y: b.y0 - p - 1000, w: b.x1 - b.x0 + 2 * p, h: b.y1 - b.y0 + 2 * p + 1000 }; queue(); // extra room on top for the level tabs
   };
   const zoom = (f, at) => { f = HD.clamp(box.w * f, 800, 300000) / box.w; box = { x: at.x - (at.x - box.x) * f, y: at.y - (at.y - box.y) * f, w: box.w * f, h: box.h * f }; queue(); };
@@ -109,6 +122,7 @@
       HD.on('change', (o) => queue(o && o.live));
       ['select', 'level', 'tool', 'layers', 'preview', 'modal'].forEach((ev) => HD.on(ev, () => queue()));
       HD.on('load', fit);
+      let wasSite = false; HD.on('level', () => { if (S.site !== wasSite) { wasSite = S.site; fit(); } }); // entering or leaving the Site tab fits the view
     },
   };
 })(window.HD);

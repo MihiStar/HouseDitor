@@ -14,7 +14,7 @@
 
   function normalise(h, src) {
     const s = src.terrain || {}, b = HD.bounds(h.levels[0]), step = num(s.step, 3000, 500, 20000);
-    const nx = num(s.nx, HD.clamp(Math.ceil((b.x1 - b.x0 + 12000) / step) + 1, 2, 60), 2, 60), ny = num(s.ny, HD.clamp(Math.ceil((b.y1 - b.y0 + 12000) / step) + 1, 2, 60), 2, 60);
+    const nx = num(s.nx, HD.clamp(Math.ceil((b.x1 - b.x0 + 12000) / step) + 1, 2, 60), 2, 80), ny = num(s.ny, HD.clamp(Math.ceil((b.y1 - b.y0 + 12000) / step) + 1, 2, 60), 2, 80);
     const z = []; for (let i = 0; i < nx * ny; i++) z.push(num(Array.isArray(s.z) ? s.z[i] : 0, 0, -100000, 100000));
     h.terrain = flags(s, {
       x0: num(s.x0, Math.round(b.x0 - 6000)), y0: num(s.y0, Math.round(b.y0 - 6000)), step, nx, ny, z,
@@ -22,18 +22,25 @@
     });
   }
 
-  // add n grid steps on every side; the slope goes on the way it runs at the edge
-  HD.extendGround = (n) => {
-    const t = T(), nx = t.nx + 2 * n, ny = t.ny + 2 * n; if (nx > 60 || ny > 60) return false;
+  // add grid steps on each side (left, right, top = back, bottom = street); the slope goes on the way it runs at the edge
+  HD.growGround = (l, r, tp, b) => {
+    const t = T(), nx = t.nx + l + r, ny = t.ny + tp + b; if (nx > 80 || ny > 80) return false;
     const at = (i, j) => t.z[HD.clamp(j, 0, t.ny - 1) * t.nx + HD.clamp(i, 0, t.nx - 1)];
     const ext = (i, j) => { // linear: edge value plus the edge slope, for points outside
       const ci = HD.clamp(i, 0, t.nx - 1), cj = HD.clamp(j, 0, t.ny - 1), di = i - ci, dj = j - cj;
       const sx = t.nx > 1 ? (di < 0 ? at(ci, cj) - at(ci + 1, cj) : at(ci, cj) - at(ci - 1, cj)) : 0, sy = t.ny > 1 ? (dj < 0 ? at(ci, cj) - at(ci, cj + 1) : at(ci, cj) - at(ci, cj - 1)) : 0;
       return Math.round(at(ci, cj) + Math.abs(di) * sx + Math.abs(dj) * sy);
     };
-    const z = []; for (let j = -n; j < t.ny + n; j++) for (let i = -n; i < t.nx + n; i++) z.push(ext(i, j));
-    Object.assign(t, { x0: t.x0 - n * t.step, y0: t.y0 - n * t.step, nx, ny, z });
+    const z = []; for (let j = -tp; j < t.ny + b; j++) for (let i = -l; i < t.nx + r; i++) z.push(ext(i, j));
+    Object.assign(t, { x0: t.x0 - l * t.step, y0: t.y0 - tp * t.step, nx, ny, z });
     return true;
+  };
+  HD.extendGround = (n) => HD.growGround(n, n, n, n);
+  // grow the ground until it covers the box (plan mm) plus a margin
+  HD.coverGround = (b, margin) => {
+    const t = T(); if (!t) return false; const m = margin == null ? 6000 : margin, st = t.step;
+    const need = (v) => Math.max(0, Math.ceil(v / st));
+    return HD.growGround(need(t.x0 - (b.x0 - m)), need(b.x1 + m - (t.x0 + (t.nx - 1) * st)), need(t.y0 - (b.y0 - m)), need(b.y1 + m - (t.y0 + (t.ny - 1) * st)));
   };
   const editing = () => HD.state.tool === 'terrain';
   function draw2d(c) {

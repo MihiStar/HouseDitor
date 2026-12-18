@@ -171,7 +171,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.empty = () => HD.normalise({ name: 'New house', levels: [{ id: 'ground', name: 'Ground floor', z: 0, h: 2600, zones: [] }] });
 
   // ---------- state + undo ----------
-  const S = HD.state = { house: null, level: null, sel: null, group: [], tool: 'select', toolArg: null, dirty: false }; // group: several selected (sel = the last one)
+  const S = HD.state = { house: null, level: null, site: false, sel: null, group: [], tool: 'select', toolArg: null, dirty: false }; // group: several selected (sel = the last one)
   const undo = [], redo = [];
   const snap = () => JSON.stringify(S.house);
   HD.level = (id) => S.house.levels.find((L) => L.id === (id || S.level)) || S.house.levels[0];
@@ -200,11 +200,12 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.canRedo = () => redo.length > 0;
   HD.select = (ref) => {
     S.sel = ref || null; S.group = [];
-    if (ref && ref.level && ref.level !== S.level) { S.level = ref.level; HD.emit('level'); }
+    if (ref && ref.level && (ref.level !== S.level || S.site)) { S.level = ref.level; S.site = false; HD.emit('level'); }
+    if (ref && ['lot', 'side', 'path'].includes(ref.type) && !S.site) { S.site = true; HD.emit('level'); }
     HD.emit('select');
   };
   // several at once: only elements of one level (and terrain ramps/pits) can be grouped
-  HD.groupable = (ref) => !!ref && (!!KEYS[ref.type] || ref.type === 'cut');
+  HD.groupable = (ref) => !!ref && (!!KEYS[ref.type] || ref.type === 'cut' || ref.type === 'path');
   HD.selection = () => (S.group.length ? S.group : S.sel ? [S.sel] : []);
   HD.picked = (ref) => HD.selection().some((r) => HD.same(r, ref));
   HD.selectMany = (refs) => {
@@ -221,7 +222,9 @@ window.HD = { modules: [], builtins: [], locked: [] };
     if (i >= 0) l.splice(i, 1); else { if (ref.level && ref.level !== S.level) l = []; l.push(ref); }
     HD.selectMany(l);
   };
-  HD.setLevel = (id) => { S.level = id; S.sel = null; S.group = []; HD.emit('level'); HD.emit('select'); };
+  HD.setLevel = (id) => { S.level = id; S.site = false; S.sel = null; S.group = []; if (['lot', 'path'].includes(S.tool)) HD.setTool('select'); HD.emit('level'); HD.emit('select'); };
+  // the Site tab: the whole lot from above (lot, fences, paths, ground); levels are shown faded
+  HD.setSite = (on) => { S.site = !!on; S.sel = null; S.group = []; HD.setTool('select'); HD.emit('level'); HD.emit('select'); };
   HD.setTool = (t, arg) => { S.tool = t; S.toolArg = arg || null; HD.emit('tool'); };
   HD.removeMany = (refs) => {
     if (refs.length < 2) { HD.remove(refs[0]); return; }

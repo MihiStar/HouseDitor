@@ -2,7 +2,7 @@
 // The checks against the family house are in private/house.test.cjs (not in git).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 globalThis.window = globalThis;
-for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/outdoor.js', 'modules/roof.js', 'modules/terrain.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
+for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/outdoor.js', 'modules/roof.js', 'modules/terrain.js', 'modules/site.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
 const HD = globalThis.HD; HD.toast = () => {};
 const sample = () => { const h = HD.empty(); h.levels[0].walls.push({ id: 'w1', x1: 0, y1: 0, x2: 5000, y2: 0, t: 300 }, { id: 'w2', x1: 5000, y1: 0, x2: 5000, y2: 4000, t: 300 }); h.levels[0].openings.push({ id: 'o1', wall: 'w1', type: 'window', pos: 2500, w: 1200, h: 1400, sill: 900 }); return HD.normalise(h); };
 
@@ -26,7 +26,7 @@ test('a locked house opens only with the right password', async () => {
 test('hostile input is cleaned', () => {
   const h = HD.normalise({ name: 5, levels: [{ id: '"><img>', name: '<b>', z: 'x', walls: [{ id: '" onload="', x1: 0, y1: 0, x2: 1000, y2: 0, t: 1e99 }, null, { x1: 0, x2: 0 }], items: [{ kind: 'constructor' }], openings: [{ wall: 'none' }] }], terrain: { nx: 1e9, z: 'no' } }), L = h.levels[0];
   assert.match(L.id, /^[\w-]+$/); assert.match(L.walls[0].id, /^[\w-]+$/);
-  assert.equal(L.walls.length, 1); assert.equal(L.items.length, 0); assert.ok(h.terrain.z.length <= 3600);
+  assert.equal(L.walls.length, 1); assert.equal(L.items.length, 0); assert.ok(h.terrain.z.length <= 6400);
   assert.throws(() => HD.normalise({}));
 });
 
@@ -232,4 +232,29 @@ test('stone floors on a slope get a solid base, not posts', () => {
   const f = HD.outFill(L, q); assert.ok(f && f.z1 === HD.outBase(L, q) - 150 && f.m3 > 0);
   const c = HD.outdoorCalc(HD.state.house); assert.ok(c.est.some((e) => e[0].startsWith('Base under')));
   assert.ok(build(L, 'outdoor').some(([m]) => m === 'concrete'));
+});
+
+test('site: lot drawn, numbers, corners added and removed, typed side length, setback check, ground follows, fences and paths', () => {
+  const h = two(); h.terrain = { x0: -6000, y0: -6000, step: 3000, nx: 6, ny: 6, z: Array(36).fill(0), cuts: [] };
+  HD.load(h); HD.setSite(true); assert.equal(HD.state.site, true);
+  HD.state.tool = 'lot'; // 20 x 15 m around the house
+  [[-5000, -5000], [15000, -5000], [15000, 10000], [-5000, 10000]].forEach(([x, y]) => HD.tool.down(P(x, y, { px: 10, shift: true }))); HD.tool.polyKey('enter');
+  const s = HD.state.house.site, info = HD.lotInfo();
+  assert.equal(s.pts.length, 4); assert.equal(info.area, 300); assert.deepEqual(info.edges.map((e) => e.len), [20000, 15000, 20000, 15000]); assert.ok(info.angles.every((a) => Math.abs(a - 90) < 1e-6));
+  const t = HD.state.house.terrain; assert.ok(t.x0 <= -11000 && t.x0 + (t.nx - 1) * t.step >= 21000 && t.y0 + (t.ny - 1) * t.step >= 16000); // ground covers lot + 6 m
+  assert.deepEqual(HD.state.sel, { type: 'side', id: '0' }); HD.state.tool = 'select';
+  drag(P(5000, -5000, { handle: 'm0', px: 10 }), P(5000, -7000, { px: 10 })); // pull out a new corner in the middle of side 1
+  assert.equal(s.pts.length, 5); assert.equal(s.sides.length, 5); assert.equal(HD.lotInfo().area, 320);
+  HD.undo(); assert.equal(HD.state.house.site.pts.length, 4);
+  HD.select({ type: 'side', id: '0' }); drag(P(15000, -5000, { handle: 'p1', px: 10 }), P(15000, 9950, { px: 10 })); // drop corner 2 onto corner 3: removed
+  assert.equal(HD.state.house.site.pts.length, 3); HD.undo();
+  HD.edit(() => HD.setSideLength(0, 25000)); assert.equal(HD.state.house.site.pts[1].x, 20000);
+  assert.deepEqual(HD.siteViolations(), []); HD.edit(() => { HD.state.house.site.setback = 6000; }); // house x 0..5000: 6 m from the left boundary at -5000 is too close
+  assert.ok(HD.siteViolations().some((v) => v.what.startsWith('House walls')));
+  const sd = HD.state.house.site.sides[0]; HD.edit(() => { sd.kind = 'fence'; sd.gates.push({ pos: 3000, w: 3500, car: true }); });
+  HD.state.tool = 'path'; [[0, 9000], [3000, 9000], [3000, 4500], [0, 4500]].forEach(([x, y]) => HD.tool.down(P(x, y, { px: 10, shift: true }))); HD.tool.down(P(0, 9000, { px: 10 }));
+  assert.equal(HD.state.house.site.paths.length, 1); assert.equal(HD.state.sel.type, 'path');
+  const got = build(null, 'site'); assert.ok(got.some(([m, type]) => m === 'rail' && type === 'side') && got.some(([m]) => m === 'door') && got.some(([m, type]) => m === 'gravel' && type === 'path'));
+  const again = HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).site; assert.equal(again.sides[0].gates[0].car, true); assert.equal(again.paths[0].pts.length, 4);
+  HD.setLevel('g'); assert.equal(HD.state.site, false);
 });

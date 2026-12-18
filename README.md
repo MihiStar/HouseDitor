@@ -14,6 +14,11 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Edit in 3D**: click once to select, then drag. Box selection and the corner, side and turn handles work here too. Tick "Only up to this level" to look inside.
 - **3D navigation, like Blender**: middle-drag orbits, Shift+middle-drag pans, Ctrl+middle-drag or the wheel zooms, right-drag pans. Alt+left-drag orbits (for touchpads); one finger orbits on touch. Number keys (numpad or top row): 1 front (street), 3 right, 7 top, Ctrl+1/3/7 the opposite side, 2 4 6 8 turn by 15°, 9 turns around, 5 perspective / orthographic (or the Ortho button), . zooms to the selection, Home shows the whole house.
 - **G / R / S**: move, rotate (objects) and scale (floors, objects, ramps) with the mouse. X or Y locks the direction (Z after S: height only), typing a number gives an exact value (cm, degrees, or a factor), click or Enter confirms, Esc or right-click cancels. Alt: no snapping.
+- **Site tab** (left of the level tabs, or press L): the whole lot from above, with the ground, every level faded, and the outdoor parts. Tools: Lot boundary (L), Path / driveway, Terrain.
+  - **Lot**: draw it corner by corner, or start with "Rectangle around the house (+5 m)". Area, side lengths and corner angles are shown. Click a side to type its length (its end corner moves along it), and to put a fence, wall or hedge with a height on it, plus gates and car gates. Drag a square corner to move it, drag the round handle in the middle of a side to add a corner, drop a corner on its neighbour to remove it.
+  - **Setback**: the dashed line at the distance you set (3 m to start). House walls, pools and gazebos that cross it are marked red and listed.
+  - **Paths and driveways**: any outline, gravel, concrete or pavers, lying on the ground.
+  - **The ground grows by itself** to cover the lot plus 6 m (the slope continues outward).
 - **Outdoor floor** (O): click corner by corner to draw a terrace, deck or paving of any outline (Shift: any angle); click the first corner, double-click or press Enter to finish, Backspace takes a corner back. Wooden boards (on posts where the ground is lower), stone tiles, concrete or grass pavers (on a solid base down to the ground), optional railing. Drag a corner to move it. The area (m²) is written in the middle and the length along every side (zoom in to see the lengths); decks show their area too.
 - **Quantities**: House tab > "Terrace, pool and garden": every outdoor floor, deck and pool with its area and height (click a row to select it), totals per surface with posts and railing, and an estimate of what to order (boards, joists, tiles, concrete, pavers, base fill, posts, railing) with a waste percentage you can set. A rough estimate, not a quote.
 - **Panorama** (P): press on a wall and drag along it to make floor-to-ceiling glass; a click glazes the whole wall (between the walls at its ends). Windows in that part are replaced, doors become terrace doors.
@@ -34,7 +39,7 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 | File | Role |
 |---|---|
 | `js/core.js` | State, undo, module registry, geometry, room areas, share code, storage. `HD.normalise()` checks everything that is loaded |
-| `js/modules/*.js` | One file per feature: structure, rooms, objects, outdoor, roof, terrain |
+| `js/modules/*.js` | One file per feature: structure, rooms, objects, outdoor, roof, terrain, site (lot, fences, paths) |
 | `js/presets/family-house.locked.js` | The digitised house, encrypted (AES-GCM, key from the password with PBKDF2) |
 | `tools/lock-house.cjs` | Makes the encrypted file from `private/family-house.js` with the password in `.env` |
 | `js/plan2d.js`, `js/view3d.js` | The two views. They only draw what the modules give them |

@@ -56,7 +56,7 @@
     return {
       plaster: m('#efe9dc', 0.95), inner: m('#f6f4ef', 0.95), stone: m('#b5ada0', 1), concrete: m('#a5a7a6', 1), slab: m('#cdbfa6', 0.85), roof: m('#9c4a34', 0.9), brick: m('#a5604a', 1), grass: m('#7f9a5c', 1),
       rail: m('#6b5440', 0.8), door: m('#7b5636', 0.7), frame: m('#f7f7f5', 0.6), wood: m('#b98f62', 0.8), white: m('#fbfcfc', 0.4), glass: m('#9cc9e6', 0.1, { transparent: true, opacity: 0.38, depthWrite: false }), dot: m('#e2762b', 0.6), dotOn: m('#1d5fbf', 0.5),
-      tile: m('#cfe6ee', 0.5), water: m('#3c9fd6', 0.05, { transparent: true, opacity: 0.6, depthWrite: false }), dark: m('#34383c', 0.6), fabric: m('#d9d0bf', 1),
+      tile: m('#cfe6ee', 0.5), gravel: m('#d6ccb6', 1), hedge: m('#4f7a3a', 1), water: m('#3c9fd6', 0.05, { transparent: true, opacity: 0.6, depthWrite: false }), dark: m('#34383c', 0.6), fabric: m('#d9d0bf', 1),
     };
   }
 

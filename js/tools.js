@@ -46,6 +46,7 @@
       const w = L.walls.find((k) => k.id === q.wall), len = HD.wallGeo(w).len, u0 = HD.project(w, x0, y0).u, p0 = q.pos;
       return (c) => { q.pos = R(HD.clamp(grid(p0 + HD.project(w, c.x, c.y).u - u0, c), q.w / 2, Math.max(q.w / 2, len - q.w / 2))); };
     }
+    if (ref.type === 'path') return groupMover([ref], x0, y0);
     if (ref.type === 'tpoint') { const z0 = q.z; return (c) => { q.z = HD.round(z0 + (sy0 - c.sy) * px, c.alt ? 10 : 50); }; }
     if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; return (c) => { q.x = grid(ox + c.x - x0, c); q.y = grid(oy + c.y - y0, c); }; }
     return null;
@@ -69,6 +70,10 @@
   // handles of the selection, in plan millimetres; off = how far the turn handle sits outside (mm)
   HD.handlesOf = (off) => {
     const q = HD.find(S.sel); if (!q || S.group.length > 1) return [];
+    if (['side', 'path'].includes(S.sel.type)) { // lot or path: square corners, round handles in the middle of each side (drag = new corner)
+      const pts = S.sel.type === 'side' ? HD.state.house.site.pts : q.pts, gz = (x, y) => (HD.groundAt && HD.state.house.terrain ? HD.groundAt(x, y) : 0) + 60;
+      return pts.map((p, i) => ({ h: 'p' + i, x: p.x, y: p.y, z: gz(p.x, p.y) })).concat(pts.map((p, i) => { const k = pts[(i + 1) % pts.length], x = (p.x + k.x) / 2, y = (p.y + k.y) / 2; return { h: 'm' + i, x, y, z: gz(x, y), mid: true }; }));
+    }
     if (S.sel.type === 'wall') return [1, 2].map((n) => ({ h: String(n), x: q['x' + n], y: q['y' + n] }));
     if (!['item', 'zone', 'cut', 'out'].includes(S.sel.type)) return [];
     if (S.sel.type === 'out' && q.kind === 'floor') { // its own corners, plus the turn handle
@@ -114,13 +119,15 @@
         if (walls.has(q.wall)) return;
         const w = HD.level(ref.level).walls.find((k) => k.id === q.wall), g = HD.wallGeo(w), p0 = q.pos;
         parts.push((dx, dy) => { q.pos = R(HD.clamp(p0 + dx * g.ux + dy * g.uy, q.w / 2, Math.max(q.w / 2, g.len - q.w / 2))); });
-      } else if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
+      } else if (ref.type === 'path') { const o = q.pts.map((p) => ({ x: p.x, y: p.y })); parts.push((dx, dy) => q.pts.forEach((p, i) => { p.x = o[i].x + dx; p.y = o[i].y + dy; })); }
+      else if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
     });
     return (c) => { const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy)); };
   }
   // what lies completely inside a selection box on the active level (only layers that are shown).
   // test(x, y, z) says whether a point is in the box: in 2D a plan rectangle, in 3D a screen rectangle.
   function inBox(test) {
+    if (HD.state.site) return HD.state.house.site.paths.filter((q) => q.pts.every((p) => test(p.x, p.y, HD.groundAt ? HD.groundAt(p.x, p.y) : 0))).map((q) => ({ type: 'path', id: q.id }));
     const L = HD.level(), on = (type) => { const m = HD.modules.find((k) => k.types && k.types.includes(type)); return !m || HD.layers[m.id] !== false; };
     const out = [], ref = (type, q) => out.push({ type, id: q.id, level: L.id }), z = L.z, zw = L.z + Math.min(L.h, 1200);
     const rectIn = (q) => HD.corners(q).every((p) => test(p.x, p.y, z));
@@ -155,6 +162,16 @@
       const L = HD.level(S.sel.level), h0 = HD.itemH(q, L), sy0 = p.sy, k = p.px;
       return (c) => { q.h = Math.max(20, HD.round(h0 + (sy0 - c.sy) * k, c.alt ? 10 : 50)); };
     }
+    if (/^[pm]\d+$/.test(handle) && ['side', 'path'].includes(S.sel.type)) { // lot or path corner; m = add a corner in the middle of a side
+      const lot = S.sel.type === 'side'; let i = +handle.slice(1), add = handle[0] === 'm';
+      const fn = (c) => { // runs inside the drag, so the new corner is part of the same undo step
+        const st = HD.state.house.site, pts = lot ? st.pts : HD.find(S.sel).pts;
+        if (add) { add = false; const k = (i + 1) % pts.length; pts.splice(i + 1, 0, { x: Math.round((pts[i].x + pts[k].x) / 2), y: Math.round((pts[i].y + pts[k].y) / 2) }); if (lot) st.sides.splice(i + 1, 0, JSON.parse(JSON.stringify(st.sides[i]))); i += 1; }
+        const p = snap(c); pts[i].x = p.x; pts[i].y = p.y; if (lot) HD.fitGround();
+      };
+      fn.cleanup = () => { const st = HD.state.house.site, pts = lot ? st.pts : HD.find(S.sel).pts; HD.mergeCorners(pts, lot ? st.sides : null); if (lot && +S.sel.id >= pts.length) S.sel = { type: 'side', id: '0' }; };
+      return fn;
+    }
     if (/^p\d+$/.test(handle)) { // a corner of an outdoor floor: snaps like wall ends, the rest of the outline stays
       const i = +handle.slice(1), world = HD.outPoly(q);
       return (c) => { const s = snap(c); const w = world.slice(); w[i] = { x: s.x, y: s.y }; HD.setPoly(q, w); };
@@ -173,7 +190,9 @@
   function polyPreview(cur) { HD.previewPoly = poly ? { pts: poly.concat(cur ? [cur] : []) } : null; HD.emit('preview'); }
   function finishPoly() {
     const pts = poly; poly = null; HD.previewPoly = null; HD.emit('preview');
-    if (!pts || pts.length < 3 || Math.abs(HD.polyArea(pts)) < 1e5) { HD.toast('Too small: an outdoor floor needs at least 3 corners and 0.1 m².'); return; }
+    if (!pts || pts.length < 3 || Math.abs(HD.polyArea(pts)) < 1e5) { HD.toast('Too small: it needs at least 3 corners and 0.1 m².'); return; }
+    if (S.tool === 'lot') { const had = HD.state.house.site.pts.length; HD.edit(() => HD.setLot(pts)); HD.setTool('select'); HD.select({ type: 'side', id: '0' }); if (had) HD.toast('Lot boundary replaced. Ctrl+Z brings the old one back.'); return; }
+    if (S.tool === 'path') { let id; HD.edit(() => { id = HD.addPath(pts); }); HD.setTool('select'); HD.select({ type: 'path', id }); return; }
     if (!HD.triangulate(pts).length || HD.triangulate(pts).length < pts.length - 2) HD.toast('The edges cross each other; the floor may look wrong in 3D.');
     const L = HD.level(), q = HD.normOutdoor([{ id: HD.uid('u'), kind: 'floor', x: 0, y: 0, w: 1000, d: 1000, mat: 'stone' }])[0];
     HD.setPoly(q, pts); HD.edit(() => L.outdoor.push(q)); HD.setTool('select'); HD.select({ type: 'out', id: q.id, level: L.id });
@@ -240,7 +259,7 @@
     down(p) { // true = the tool uses this press; false = the view may pan or turn
       const t = S.tool, L = HD.level();
       if (t === 'select' || t === 'terrain' || (t === 'zone' && (p.handle || (p.hit && p.hit.type === 'zone')))) {
-        if (p.handle) return begin(p, resizer(p.handle, p));
+        if (p.handle) { const fn = resizer(p.handle, p); return begin(p, fn, fn && fn.cleanup ? { cleanup: fn.cleanup } : {}); }
         if (t === 'select' && p.ctrl && p.hit) { HD.toggle(p.hit); return true; }
         if (!p.hit) { // select tool, mouse, 2D: drag a box over empty space
           if (t !== 'select' || p.view !== '2d' || !p.mouse) return false;
@@ -273,7 +292,7 @@
         } });
       }
       if (t === 'room') { const id = HD.uid('r'); HD.edit(() => L.rooms.push({ id, name: 'Room', x: R(p.x), y: R(p.y), area: null })); HD.setTool('select'); HD.select({ type: 'room', id, level: L.id }); return true; }
-      if (t === 'outfloor') { // click corner by corner; click the first one again, double-click or Enter to finish
+      if (t === 'outfloor' || t === 'lot' || t === 'path') { // click corner by corner; click the first one again, double-click or Enter to finish
         const first = poly && poly[0], lastP = poly && poly[poly.length - 1];
         if (poly && poly.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < p.px * 14) { finishPoly(); return true; }
         const s = snap(p, lastP);
@@ -296,13 +315,13 @@
         if (!drag.on) { if (Math.hypot(p.sx - drag.sx, p.sy - drag.sy) < 4) return; drag.on = true; if (!drag.box) HD.begin(); }
         drag.fn(p); if (!drag.box) HD.live();
       } else if (S.tool === 'wall' && from) { const s = snap(p, from); setPreview({ x1: from.x, y1: from.y, x2: s.x, y2: s.y, t: 100 }); }
-      else if (S.tool === 'outfloor' && poly) polyPreview(snap(p, poly[poly.length - 1]));
+      else if (['outfloor', 'lot', 'path'].includes(S.tool) && poly) polyPreview(snap(p, poly[poly.length - 1]));
     },
     up() {
       if (!drag) return;
       const d = drag; drag = null;
       if (d.box) d.end(d.on);
-      else if (d.on) { HD.commit(); HD.emit('select'); } else if (d.click) d.click();
+      else if (d.on) { if (d.cleanup) d.cleanup(); HD.commit(); HD.emit('select'); } else if (d.click) d.click();
     },
     cancel() { poly = null; HD.previewPoly = null; if (drag && drag.on && !drag.box) HD.cancel(); if (HD.marquee) { HD.marquee = null; HD.emit('preview'); } drag = null; from = null; setPreview(null); },
     // the pointer moved (any button state), from either view: G / R / S follow it
@@ -321,7 +340,7 @@
     },
     boxSelect,
     polyKey(k) { // while drawing an outdoor floor: Enter finishes, Backspace takes the last corner back
-      if (S.tool !== 'outfloor' || !poly) return false;
+      if (!['outfloor', 'lot', 'path'].includes(S.tool) || !poly) return false;
       if (k === 'enter') { if (poly.length >= 3) finishPoly(); return true; }
       if (k === 'backspace') { poly = poly.slice(0, -1); if (!poly.length) poly = null; polyPreview(null); return true; }
       return false;
