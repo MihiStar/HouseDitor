@@ -22,9 +22,10 @@
     });
   }
 
-  // add grid steps on each side (left, right, top = back, bottom = street); the slope goes on the way it runs at the edge
+  // add grid steps on each side (left, right, top = back, bottom = street); negative numbers cut the ground back.
+  // New points continue the slope the way it runs at the edge.
   HD.growGround = (l, r, tp, b) => {
-    const t = T(), nx = t.nx + l + r, ny = t.ny + tp + b; if (nx > 80 || ny > 80) return false;
+    const t = T(), nx = t.nx + l + r, ny = t.ny + tp + b; if (nx > 80 || ny > 80 || nx < 2 || ny < 2) return false;
     const at = (i, j) => t.z[HD.clamp(j, 0, t.ny - 1) * t.nx + HD.clamp(i, 0, t.nx - 1)];
     const ext = (i, j) => { // linear: edge value plus the edge slope, for points outside
       const ci = HD.clamp(i, 0, t.nx - 1), cj = HD.clamp(j, 0, t.ny - 1), di = i - ci, dj = j - cj;
@@ -42,11 +43,18 @@
     const need = (v) => Math.max(0, Math.ceil(v / st));
     return HD.growGround(need(t.x0 - (b.x0 - m)), need(b.x1 + m - (t.x0 + (t.nx - 1) * st)), need(t.y0 - (b.y0 - m)), need(b.y1 + m - (t.y0 + (t.ny - 1) * st)));
   };
+  // make the ground exactly cover a box plus a margin (grows or cuts back)
+  HD.fitGroundTo = (b, margin) => {
+    const t = T(); if (!t) return false; const m = margin == null ? 6000 : margin, st = t.step;
+    return HD.growGround(Math.ceil((t.x0 - (b.x0 - m)) / st), Math.ceil((b.x1 + m - (t.x0 + (t.nx - 1) * st)) / st), Math.ceil((t.y0 - (b.y0 - m)) / st), Math.ceil((b.y1 + m - (t.y0 + (t.ny - 1) * st)) / st));
+  };
+  HD.groundBox = () => { const t = T(); return t && { x0: t.x0, y0: t.y0, x1: t.x0 + (t.nx - 1) * t.step, y1: t.y0 + (t.ny - 1) * t.step }; };
   const editing = () => HD.state.tool === 'terrain';
   function draw2d(c) {
     const t = T(); if (!t) return;
     const x1 = t.x0 + (t.nx - 1) * t.step, y1 = t.y0 + (t.ny - 1) * t.step, seg = new Map();
     c.bottom.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="ground"/>`);
+    if (HD.state.site) c.out.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="hit ground-edge${HD.picked({ type: 'terrain', id: 'terrain' }) ? ' sel' : ''}" stroke-width="${Math.max(300, c.px * 22)}" data-ref="terrain|terrain|"><title>Edge of the ground: click to resize it</title></rect>`);
     // contour lines every 0.5 m
     const s = Math.max(500, t.step / 4), nx = Math.ceil((x1 - t.x0) / s), ny = Math.ceil((y1 - t.y0) / s);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -113,7 +121,11 @@
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
     f.info('Size', `${HD.cm((t.nx - 1) * t.step)} × ${HD.len((t.ny - 1) * t.step)}`);
-    f.button('Make the ground bigger', () => HD.extendGround(1)); // one grid step more on every side // gardens, pools further out
+    f.info('', `Resize: click the edge of the green area on the Site tab (or the ground in 3D) and drag a square handle. Edges move in steps of ${HD.len(t.step)}, the height grid.`);
+    f.button('Make the ground bigger', () => HD.extendGround(1)); // one grid step more on every side
+    f.button('Smaller', () => HD.extendGround(-1));
+    const lot = HD.state.house.site && HD.state.house.site.pts.length >= 3 ? HD.siteBounds() : null;
+    f.button(lot ? 'Fit to the lot (+600 cm)' : 'Fit to the house (+600 cm)', () => HD.fitGroundTo(lot || HD.houseBounds(), 6000));
     f.button('Add a ramp or pit', () => { t.cuts.push({ id: HD.uid('c'), name: 'Cut', x: Math.round(b.x1 + 1000), y: Math.round(b.y0), w: 3000, d: 3000, z0: -4000, z1: -3000 }); });
   }
   HD.register({ id: 'terrain', title: 'Terrain', global: true, normalise, draw2d, build3d, fields, find, types: ['terrain', 'cut', 'tpoint'], remove: (ref) => { if (ref.type === 'cut') { const t = T(); t.cuts = t.cuts.filter((c) => c.id !== ref.id); } } });

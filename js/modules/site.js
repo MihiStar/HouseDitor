@@ -230,7 +230,8 @@
     const bad = HD.siteViolations();
     if (info) { if (bad.length) box.append(h('div', { className: 'note' }, 'Crossing the setback line: ' + bad.map((v) => v.what).join(', ') + '. Marked red in the plan.')); else f.info('', s.setback ? 'The house, pools and gazebos keep the setback.' : 'No setback set.'); }
     if (s.paths.length) f.table(['Path / driveway', 'Surface', 'Area'], s.paths.map((q, i) => [`Path ${i + 1}`, PATHMATS[q.mat], `${(Math.abs(HD.polyArea(q.pts)) / 1e6).toFixed(1)} m²`]), (i) => HD.select({ type: 'path', id: s.paths[i].id }));
-    f.info('', 'The ground grows by itself to cover the lot plus 6 m.');
+    f.info('', 'The ground grows by itself to cover the lot plus 600 cm. To resize it yourself, click the edge of the green area.');
+    f.button('Edit the ground area', () => HD.select({ type: 'terrain', id: 'terrain' }));
     if (info) f.button('Remove the lot boundary', () => { s.pts = []; s.sides = []; });
   };
   HD.register({ id: 'site', title: 'Lot, fences and paths', global: true, normalise, draw2d, build3d, fields, find, remove, types: ['lot', 'side', 'path'] });

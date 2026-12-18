@@ -290,3 +290,21 @@ test('corners can be added and removed: lot (gates follow), paths, outdoor floor
   const q = HD.level('g').outdoor[0]; HD.edit(() => HD.setPoly(q, HD.polySplit(HD.outPoly(q), 0))); assert.equal(q.pts.length, 5); assert.equal(HD.outArea(q).toFixed(2), '12.00');
   HD.edit(() => HD.setPoly(q, HD.polyRemove(HD.outPoly(q), 2))); assert.equal(q.pts.length, 4); assert.equal(HD.outArea(q).toFixed(2), '9.00'); // the corner at (4 m, 0) goes: a 2 x 3 m triangle (3 m²) is cut off
 });
+
+test('the ground can be resized with its handles (grow and cut back, in grid steps), made smaller, and fitted', () => {
+  const h = two(); h.terrain = { x0: -6000, y0: -6000, step: 3000, nx: 6, ny: 6, z: Array.from({ length: 36 }, (_, k) => -Math.floor(k / 6) * 300), cuts: [] };
+  HD.load(h); HD.setSite(true); HD.state.tool = 'select'; const t = () => HD.state.house.terrain;
+  HD.select({ type: 'terrain', id: 'terrain' });
+  const hs = HD.handlesOf(450); assert.equal(hs.length, 8); assert.deepEqual(hs.find((k) => k.h === 'ge'), { h: 'ge', x: 9000, y: 1500, z: HD.groundAt(9000, 1500) + 80 });
+  drag(P(9000, 1500, { handle: 'ge', px: 10 }), P(15400, 1500, { px: 10 })); // 6.4 m out: 2 steps
+  assert.deepEqual([t().x0, t().nx], [-6000, 8]);
+  drag(P(-6000, -6000, { handle: 'gnw', px: 10 }), P(0, -3000, { px: 10 })); // top-left corner in: 2 steps right, 1 down
+  assert.deepEqual([t().x0, t().y0, t().nx, t().ny], [0, -3000, 6, 5]);
+  assert.equal(HD.groundAt(3000, 0), -600); // heights where the ground stayed are unchanged
+  drag(P(15000, 1500, { handle: 'ge', px: 10 }), P(-50000, 1500, { px: 10 })); // too far: it stops at the smallest size, never inverts
+  assert.equal(t().nx, 2); assert.equal(t().x0, 0); // stops at the smallest size, left edge stays
+  HD.undo(); HD.undo(); HD.undo(); assert.deepEqual([t().x0, t().nx, t().ny], [-6000, 6, 6]);
+  HD.edit(() => HD.extendGround(-1)); assert.deepEqual([t().nx, t().ny], [4, 4]);
+  HD.edit(() => HD.fitGroundTo({ x0: 0, y0: 0, x1: 5000, y1: 4000 }, 6000)); const b = HD.groundBox();
+  assert.ok(b.x0 <= -6000 && b.x0 > -9000 && b.x1 >= 11000 && b.x1 < 14000 && b.y1 >= 10000 && b.y1 < 13000, JSON.stringify(b));
+});

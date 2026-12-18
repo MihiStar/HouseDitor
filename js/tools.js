@@ -70,6 +70,10 @@
   // handles of the selection, in plan millimetres; off = how far the turn handle sits outside (mm)
   HD.handlesOf = (off) => {
     const q = HD.find(S.sel); if (!q || S.group.length > 1) return [];
+    if (S.sel.type === 'terrain' && HD.groundBox) { // the green area: corners and sides, at ground height
+      const b = HD.groundBox(), gz = (x, y) => HD.groundAt(x, y) + 80, X = { w: b.x0, e: b.x1 }, Y = { n: b.y0, s: b.y1 };
+      return HD.HANDLES.map((d) => { const x = d.includes('w') ? X.w : d.includes('e') ? X.e : (b.x0 + b.x1) / 2, y = d.includes('n') ? Y.n : d.includes('s') ? Y.s : (b.y0 + b.y1) / 2; return { h: 'g' + d, x, y, z: gz(x, y) }; });
+    }
     if (['side', 'path'].includes(S.sel.type)) { // lot or path: square corners, round handles in the middle of each side (drag = new corner)
       const pts = S.sel.type === 'side' ? HD.state.house.site.pts : q.pts, gz = (x, y) => (HD.groundAt && HD.state.house.terrain ? HD.groundAt(x, y) : 0) + 60;
       return pts.map((p, i) => ({ h: 'p' + i, x: p.x, y: p.y, z: gz(p.x, p.y) })).concat(pts.map((p, i) => { const k = pts[(i + 1) % pts.length], x = (p.x + k.x) / 2, y = (p.y + k.y) / 2; return { h: 'm' + i, x, y, z: gz(x, y), mid: true }; }));
@@ -161,6 +165,16 @@
     if (handle === 'up') { // drag up or down on the screen; 5 cm steps, Alt: 1 cm
       const L = HD.level(S.sel.level), h0 = HD.itemH(q, L), sy0 = p.sy, k = p.px;
       return (c) => { q.h = Math.max(20, HD.round(h0 + (sy0 - c.sy) * k, c.alt ? 10 : 50)); };
+    }
+    if (/^g[nsew]{1,2}$/.test(handle)) { // ground edge: whole grid steps; the start state is put back before each step so nothing piles up
+      const t = HD.state.house.terrain, orig = JSON.parse(JSON.stringify(t)), st = t.step, b = HD.groundBox(), d = handle.slice(1);
+      return (c) => {
+        Object.assign(t, JSON.parse(JSON.stringify(orig)));
+        const n = orig.nx, m = orig.ny; // never smaller than 2 x 2 points, never inside out
+        const l = d.includes('w') ? Math.max(2 - n, Math.round((b.x0 - c.x) / st)) : 0, r = d.includes('e') ? Math.max(2 - n, Math.round((c.x - b.x1) / st)) : 0;
+        const tp = d.includes('n') ? Math.max(2 - m, Math.round((b.y0 - c.y) / st)) : 0, bt = d.includes('s') ? Math.max(2 - m, Math.round((c.y - b.y1) / st)) : 0;
+        if (!HD.growGround(l, r, tp, bt)) Object.assign(t, JSON.parse(JSON.stringify(orig)));
+      };
     }
     if (/^[pm]\d+$/.test(handle) && ['side', 'path'].includes(S.sel.type)) { // lot or path corner; m = add a corner in the middle of a side
       const lot = S.sel.type === 'side'; let i = +handle.slice(1), add = handle[0] === 'm';
