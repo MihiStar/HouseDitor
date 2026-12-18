@@ -305,7 +305,7 @@
       else if (k === 'c' && !String(getSelection())) { e.preventDefault(); doCopy(); } else if (k === 'x') { e.preventDefault(); doCut(); } else if (k === 'v') { e.preventDefault(); doPaste(); }
       return;
     }
-    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
+    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel && S.sel.type === 'side') { e.preventDefault(); HD.toast('To remove a corner, use － in the sides table or the Remove corner buttons. The whole boundary goes with “Remove the lot boundary”.'); } else if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
   });
 
   let saveT = 0;

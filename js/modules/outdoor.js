@@ -234,7 +234,8 @@
       f.select('Surface', q.mat, HD.OUTMATS, (v) => { q.mat = v; });
       f.check('Railing', q.rail, (v) => { q.rail = v; });
       f.info('Area', `${HD.outArea(q).toFixed(2)} m², ${q.pts.length} corners`);
-      f.info('', 'Drag a corner to move it. The whole floor moves, turns and scales like other objects.');
+      if (HD.cornerTable) HD.cornerTable(f, HD.outPoly(q), (pts) => HD.setPoly(q, pts), 'An outdoor floor');
+      f.info('', 'Drag a corner to move it, ＋ adds a corner in the middle of a side, － removes one. The whole floor moves, turns and scales like other objects.');
     }
     if (q.kind === 'deck') {
       f.info('Area', `${HD.outArea(q).toFixed(2)} m²`);

@@ -76,6 +76,34 @@
     const back = P.slice(n - shift).concat(P.slice(0, n - shift)); back.forEach((p, k) => { st.pts[k].x = p.x; st.pts[k].y = p.y; });
     HD.fitGround(); return true;
   };
+  // ---------- adding and removing corners (buttons in the panels) ----------
+  // lot: remove corner i (the side before it now runs to the next corner and keeps its fence / gates)
+  HD.removeLotCorner = (i) => {
+    const st = site(), n = st.pts.length; if (n <= 3) return false;
+    const before = (i + n - 1) % n, gates = st.sides[i].gates, offset = Math.hypot(st.pts[i].x - st.pts[before].x, st.pts[i].y - st.pts[before].y);
+    st.sides[before].gates.push(...gates.map((g) => Object.assign({}, g, { pos: Math.round(g.pos + offset) }))); // gates of the removed side move over
+    st.pts.splice(i, 1); st.sides.splice(i, 1); return true;
+  };
+  // lot: split side i in the middle; the new corner can then be dragged or its angle typed
+  HD.splitLotSide = (i) => {
+    const st = site(), n = st.pts.length, a = st.pts[i], b = st.pts[(i + 1) % n], half = Math.hypot(b.x - a.x, b.y - a.y) / 2, sd = st.sides[i];
+    const second = { kind: sd.kind, h: sd.h, gates: sd.gates.filter((g) => g.pos > half).map((g) => Object.assign({}, g, { pos: Math.round(g.pos - half) })) };
+    sd.gates = sd.gates.filter((g) => g.pos <= half);
+    st.pts.splice(i + 1, 0, { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) }); st.sides.splice(i + 1, 0, second); return true;
+  };
+  // the same for any outline (paths, outdoor floors): pts in, new pts out
+  HD.polyRemove = (pts, i) => (pts.length <= 3 ? pts : pts.filter((_, k) => k !== i));
+  HD.polySplit = (pts, i) => { const a = pts[i], b = pts[(i + 1) % pts.length]; return pts.slice(0, i + 1).concat([{ x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) }], pts.slice(i + 1)); };
+  // small buttons for the tables, made here because the panel helpers only make whole rows
+  const mini = (text, title, fn, off) => { const b = document.createElement('button'); b.className = 'mini'; b.textContent = text; b.title = title; b.setAttribute('aria-label', title); b.disabled = !!off; b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
+  const pair = (...kids) => { const d = document.createElement('span'); d.className = 'mini-pair'; d.append(...kids); return d; };
+  // a table of the sides of an outline with + (add a corner in the middle) and − (remove the corner where it starts)
+  HD.cornerTable = (f, pts, set, what) => {
+    f.table(['Side', 'Length', ''], pts.map((p, i) => { const k = pts[(i + 1) % pts.length]; return [String(i + 1), HD.len(Math.hypot(k.x - p.x, k.y - p.y)), pair(
+      mini('＋', `Add a corner in the middle of side ${i + 1}`, () => HD.edit(() => set(HD.polySplit(pts, i)))),
+      mini('－', pts.length <= 3 ? `${what} needs at least 3 corners` : `Remove corner ${i + 1}`, () => HD.edit(() => set(HD.polyRemove(pts, i))), pts.length <= 3))]; }));
+  };
+
   // how the house shows on the Site tab: outline (default), faded plans, or hidden
   HD.siteHouse = (() => { try { return localStorage.getItem('hd.siteHouse') || 'outline'; } catch (e) { return 'outline'; } })();
 
@@ -163,11 +191,15 @@
         f.button('Remove this gate', () => { q.gates.splice(k, 1); });
       });
       f.button('Add a gate', () => { q.gates.push({ pos: Math.round(e.len / 2), w: 1000, car: false }); }); f.button('Add a car gate', () => { q.gates.push({ pos: Math.round(e.len / 2), w: 3500, car: true }); });
-      f.info('', 'Drag a corner (square) to move it; drag the round handle in the middle of a side to add a corner; drop a corner on its neighbour to remove it.');
+      const n = s.pts.length;
+      f.button('Add a corner in the middle', () => HD.splitLotSide(i));
+      if (n > 3) { f.button(`Remove corner ${i + 1}`, () => HD.removeLotCorner(i)); f.button(`Remove corner ${((i + 1) % n) + 1}`, () => HD.removeLotCorner((i + 1) % n)); }
+      f.info('', n > 3 ? 'Corner ' + (i + 1) + ' is where this side starts. You can also drag a square to move a corner, drag a round handle to add one, or drop a corner on its neighbour.' : 'A lot needs at least 3 corners. Drag a square to move a corner, or a round handle to add one.');
     }
     if (ref.type === 'path') {
       f.select('Surface', q.mat, PATHMATS, (v) => { q.mat = v; });
       f.info('Area', `${(Math.abs(HD.polyArea(q.pts)) / 1e6).toFixed(2)} m², ${q.pts.length} corners`);
+      HD.cornerTable(f, q.pts, (pts) => { q.pts = pts; }, 'A path');
     }
   }
   // the Site tab's panel when nothing is selected
@@ -181,14 +213,15 @@
       // one table to edit every side: length (cm), the angle at its start corner, what stands on it
       const inp = (v, step, set, label) => { const i = h('input', { type: 'number', step, value: String(v), 'aria-label': label, className: 'cell' }); i.onchange = () => { const x = parseFloat(i.value); if (Number.isFinite(x)) HD.edit(() => set(x)); }; return i; };
       const sel = S.sel && S.sel.type === 'side' ? +S.sel.id : -1;
-      f.table(['Side', 'Length (cm)', 'Angle (°)', 'On it'], info.edges.map((e, i) => {
+      f.table(['Side', 'Length (cm)', 'Angle (°)', 'On it', ''], info.edges.map((e, i) => {
         const k = h('select', { className: 'cell', 'aria-label': `What stands on side ${i + 1}` }); Object.keys(SIDEKINDS).forEach((v) => k.append(h('option', { value: v, selected: s.sides[i].kind === v }, SIDEKINDS[v].split(' (')[0])));
         k.onchange = () => HD.edit(() => { s.sides[i].kind = k.value; });
         const g = s.sides[i].gates.length;
         return [h('button', { className: 'cell-btn' + (i === sel ? ' on' : ''), title: g ? `Side ${i + 1} with ${g} gate${g > 1 ? 's' : ''}: select it (gates, height)` : `Select side ${i + 1} (gates, height)`, onclick: () => HD.select({ type: 'side', id: String(i) }) }, String(i + 1) + (g ? ` +${g}` : '')),
-          inp(HD.cm(e.len), 'any', (x) => HD.setSideLength(i, x * 10), `Length of side ${i + 1} in cm`), inp(info.angles[i].toFixed(1), 'any', (x) => HD.setCornerAngle(i, x), `Angle at corner ${i + 1}`), k];
+          inp(HD.cm(e.len), 'any', (x) => HD.setSideLength(i, x * 10), `Length of side ${i + 1} in cm`), inp(info.angles[i].toFixed(1), 'any', (x) => HD.setCornerAngle(i, x), `Angle at corner ${i + 1}`), k,
+          pair(mini('＋', `Add a corner in the middle of side ${i + 1}`, () => HD.edit(() => HD.splitLotSide(i))), mini('－', s.pts.length <= 3 ? 'A lot needs at least 3 corners' : `Remove corner ${i + 1} (where side ${i + 1} starts)`, () => HD.edit(() => HD.removeLotCorner(i)), s.pts.length <= 3))];
       }));
-      f.info('', 'Angle = the inside angle where the side starts. Changing it turns that side; lengths stay and the last side closes the lot. Click a side number for its height and gates.');
+      f.info('', 'Angle = the inside angle where the side starts. Changing it turns that side; lengths stay and the last side closes the lot. ＋ adds a corner in the middle of a side, － removes the corner where it starts. Click a side number for its height and gates.');
     }
     f.num('Setback from the boundary', s.setback, (v) => { s.setback = v; }, 0, 50000);
     const hs = h('select', { 'aria-label': 'How the house shows on the Site tab' }); [['outline', 'Outline'], ['faded', 'Faded plans'], ['hidden', 'Hidden']].forEach(([v, t]) => hs.append(h('option', { value: v, selected: HD.siteHouse === v }, t)));

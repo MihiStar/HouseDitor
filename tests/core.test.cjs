@@ -272,3 +272,21 @@ test('lengths in cm; a typed corner angle turns the next side, keeps lengths and
   [0, 3].forEach((i) => { HD.edit(() => HD.setCornerAngle(i, 80)); info = HD.lotInfo(); assert.ok(Math.abs(info.angles[i] - 80) < 0.05, `corner ${i + 1}: ${info.angles[i]}`); HD.undo(); }); // first and last corner exact too
   assert.equal(HD.setCornerAngle(1, 400), false);
 });
+
+test('corners can be added and removed: lot (gates follow), paths, outdoor floors; never below 3; Delete does not wipe the lot', () => {
+  const h = two(); h.site = { pts: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 15000 }, { x: 0, y: 15000 }], sides: [{ kind: 'fence', gates: [{ pos: 15000, w: 1000 }] }],
+    paths: [{ id: 'pa1', pts: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 2000 }, { x: 0, y: 2000 }] }] };
+  h.levels[0].outdoor = [{ id: 'f1', kind: 'floor', x: 0, y: -4000, w: 4000, d: 3000, mat: 'wood' }];
+  HD.load(h); const s = () => HD.state.house.site;
+  HD.edit(() => HD.splitLotSide(0)); // side 1 (20 m, gate at 15 m) split at 10 m
+  assert.equal(s().pts.length, 5); assert.deepEqual(s().pts[1], { x: 10000, y: 0 });
+  assert.equal(s().sides[0].gates.length, 0); assert.deepEqual([s().sides[1].kind, s().sides[1].gates[0].pos], ['fence', 5000]); // the gate went with its half
+  HD.edit(() => HD.removeLotCorner(1)); // and back
+  assert.equal(s().pts.length, 4); assert.deepEqual(s().sides[0].gates.map((g) => g.pos), [15000]);
+  HD.edit(() => HD.removeLotCorner(2)); assert.equal(s().pts.length, 3); assert.equal(HD.removeLotCorner(0), false); // 3 is the minimum
+  HD.undo(); HD.undo(); HD.undo(); assert.equal(s().pts.length, 4);
+  const p = s().paths[0]; HD.edit(() => { p.pts = HD.polySplit(p.pts, 1); }); assert.equal(p.pts.length, 5); assert.deepEqual(p.pts[2], { x: 4000, y: 1000 });
+  HD.edit(() => { p.pts = HD.polyRemove(p.pts, 0); }); assert.equal(p.pts.length, 4); assert.equal(HD.polyRemove(HD.polyRemove(p.pts, 0), 0).length, 3);
+  const q = HD.level('g').outdoor[0]; HD.edit(() => HD.setPoly(q, HD.polySplit(HD.outPoly(q), 0))); assert.equal(q.pts.length, 5); assert.equal(HD.outArea(q).toFixed(2), '12.00');
+  HD.edit(() => HD.setPoly(q, HD.polyRemove(HD.outPoly(q), 2))); assert.equal(q.pts.length, 4); assert.equal(HD.outArea(q).toFixed(2), '9.00'); // the corner at (4 m, 0) goes: a 2 x 3 m triangle (3 m²) is cut off
+});
