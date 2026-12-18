@@ -314,6 +314,30 @@ window.HD = { modules: [], builtins: [], locked: [] };
     throw new Error(found ? 'The code is damaged or incomplete. Copy the whole code and try again.' : 'No house code found. A code starts with ' + PREFIX);
   };
 
+  // ---------- QR codes: a long code is cut into numbered parts that fit in an easy-to-scan QR code ----------
+  // A part reads HDQ1.<set>.<i>.<n>.<piece>: set = a short fingerprint of the whole code (so parts of different
+  // shares never mix), i of n (from 1), piece = that slice of the code. base = a web address to put in front (optional),
+  // so a phone's normal camera opens HouseDitor with that part.
+  HD.QR_MAX = 1000;
+  const fingerprint = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36).padStart(7, '0').slice(-6); };
+  HD.qrParts = (code, base, max) => {
+    const m = max || HD.QR_MAX, n = Math.max(1, Math.ceil(code.length / m)), size = Math.ceil(code.length / n), set = fingerprint(code), out = [];
+    for (let i = 0; i < n; i++) out.push(`${base ? base + '#' : ''}HDQ1.${set}.${i + 1}.${n}.${code.slice(i * size, (i + 1) * size)}`);
+    return out;
+  };
+  HD.qrRead = (text) => { const m = String(text).match(/HDQ1\.([0-9a-z]{6})\.(\d{1,3})\.(\d{1,3})\.([\w.-]+)/); if (!m) return null; const i = +m[2], n = +m[3]; return i >= 1 && i <= n ? { set: m[1], i, n, piece: m[4] } : null; };
+  // adds a scanned part to a collection { set, n, got: { i: piece } }; returns what happened
+  HD.qrAdd = (col, text) => {
+    const p = HD.qrRead(text); if (!p) return { col, kind: 'none' };
+    let kind = 'new';
+    if (!col || col.set !== p.set || col.n !== p.n) { kind = col && Object.keys(col.got).length ? 'restart' : 'new'; col = { set: p.set, n: p.n, got: {} }; }
+    else if (col.got[p.i]) kind = 'again';
+    col.got[p.i] = p.piece;
+    return { col, kind, i: p.i };
+  };
+  HD.qrMissing = (col) => { const l = []; for (let i = 1; i <= col.n; i++) if (!col.got[i]) l.push(i); return l; };
+  HD.qrJoin = (col) => { if (HD.qrMissing(col).length) return null; let s = ''; for (let i = 1; i <= col.n; i++) s += col.got[i]; return fingerprint(s) === col.set ? s : null; };
+
   // ---------- locked presets: AES-GCM, key from the password with PBKDF2-SHA256 ----------
   // Only the locked copy is published; the readable house stays in private/ (see tools/lock-house.cjs).
   const keyFrom = async (password, salt, iter) => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter },

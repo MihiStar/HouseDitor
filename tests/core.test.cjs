@@ -351,3 +351,20 @@ test('terrain points: box select, Ctrl-click, drag them up together, arrow keys,
   HD.toggle({ type: 'wall', id: 'w1', level: 'g' }); assert.ok(HD.selection().every((r) => r.type === 'wall'));
   HD.selectMany([tp(0), { type: 'wall', id: 'w1', level: 'g' }, { type: 'wall', id: 'w2', level: 'g' }]); assert.deepEqual(HD.selection().map((r) => r.type), ['wall', 'wall']);
 });
+
+test('QR parts: a long code is cut into numbered parts, scanned in any order, and joined; other shares never mix in', async () => {
+  const h = sample(); h.levels[0].rooms.push(...Array.from({ length: 300 }, (_, k) => ({ id: 'r' + k, name: 'Room ' + k + ' ' + Math.random().toString(36), x: k * 37, y: k * 91 })));
+  const code = await HD.encode(HD.normalise(h)), parts = HD.qrParts(code, 'https://x.example/app/');
+  assert.ok(parts.length >= 2 && parts.every((p) => p.length <= HD.QR_MAX + 60), String(parts.length));
+  assert.match(parts[0], /^https:\/\/x\.example\/app\/#HDQ1\.[0-9a-z]{6}\.1\./);
+  let col = null, r;
+  parts.slice().reverse().forEach((p, k) => { r = HD.qrAdd(col, p); col = r.col; assert.equal(r.kind, 'new'); assert.equal(HD.qrMissing(col).length, parts.length - k - 1); });
+  assert.equal(HD.qrAdd(col, parts[0]).kind, 'again');
+  assert.deepEqual(await HD.decode(HD.qrJoin(col)), HD.normalise(h));
+  // a part of another share starts a new collection; a broken piece is caught when joining
+  const other = HD.qrParts(code + 'x')[0]; r = HD.qrAdd(col, other); assert.equal(r.kind, 'restart'); assert.deepEqual(HD.qrMissing(r.col).length, r.col.n - 1);
+  const bad = { set: col.set, n: col.n, got: Object.assign({}, col.got, { 1: col.got[1].slice(0, -1) + (col.got[1].endsWith('A') ? 'B' : 'A') }) };
+  assert.equal(HD.qrJoin(bad), null);
+  assert.equal(HD.qrAdd(null, 'hello').kind, 'none'); assert.equal(HD.qrRead('HDQ1.abcdef.3.2.xx'), null);
+  assert.deepEqual(HD.qrParts('HDH1.abc').length, 1);
+});
