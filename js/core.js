@@ -207,12 +207,14 @@ window.HD = { modules: [], builtins: [], locked: [] };
     if (ref && ['lot', 'side', 'path'].includes(ref.type) && !S.site) { S.site = true; HD.emit('level'); }
     HD.emit('select');
   };
-  // several at once: only elements of one level (and terrain ramps/pits) can be grouped
-  HD.groupable = (ref) => !!ref && (!!KEYS[ref.type] || ref.type === 'cut' || ref.type === 'path');
+  // several at once: only elements of one level (and terrain ramps/pits) can be grouped; terrain points only with each other
+  HD.groupable = (ref) => !!ref && (!!KEYS[ref.type] || ref.type === 'cut' || ref.type === 'path' || ref.type === 'tpoint');
+  const pointish = (r) => r.type === 'tpoint';
   HD.selection = () => (S.group.length ? S.group : S.sel ? [S.sel] : []);
   HD.picked = (ref) => HD.selection().some((r) => HD.same(r, ref));
   HD.selectMany = (refs) => {
-    const l = refs.filter(HD.find);
+    let l = refs.filter(HD.find); const last = l[l.length - 1];
+    if (last) l = l.filter((r) => pointish(r) === pointish(last)); // never terrain points mixed with other things
     if (l.length < 2) { HD.select(l[0]); return; }
     S.group = l; S.sel = l[l.length - 1];
     const lv = l.find((r) => r.level); if (lv && lv.level !== S.level) { S.level = lv.level; HD.emit('level'); }
@@ -222,7 +224,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
     if (!HD.groupable(ref)) { HD.select(ref); return; }
     let l = HD.selection().filter(HD.groupable);
     const i = l.findIndex((r) => HD.same(r, ref));
-    if (i >= 0) l.splice(i, 1); else { if (ref.level && ref.level !== S.level) l = []; l.push(ref); }
+    if (i >= 0) l.splice(i, 1); else { if ((ref.level && ref.level !== S.level) || (l.length && pointish(l[0]) !== pointish(ref))) l = []; l.push(ref); }
     HD.selectMany(l);
   };
   HD.setLevel = (id) => { S.level = id; S.site = false; S.sel = null; S.group = []; if (['lot', 'path'].includes(S.tool)) HD.setTool('select'); HD.emit('level'); HD.emit('select'); };

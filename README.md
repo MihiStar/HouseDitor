@@ -9,6 +9,7 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Levels**: the buttons at the top of the plan. **Views**: 2D, 2D + 3D, or 3D.
 - **Edit in 2D**: click to select, drag to move. Round handles change the length of a wall. Floor slabs, floor openings, objects and ramps have square handles on every corner and side; edges snap to wall faces (Alt: no snapping).
 - **Select several**: drag a box over empty space (only what is completely inside), Ctrl-click to add or take out one element. Drag one of them or use the arrows to move them together. Right-drag pans the plan.
+- **Edit several together**: with several selected, the Edit tab shows the fields they share (for example thickness, height and outer wall for walls). A value shows when they all agree, otherwise the box says "different"; whatever you type or tick goes to all of them, in one undo step. With different kinds selected (say 6 walls and 3 wardrobes), "Which ones" picks the group to edit: each kind on its own, or all objects (all kinds) together. "Keep only these" narrows the selection to that group.
 - **Copy, cut, paste**: Ctrl+C, Ctrl+X, Ctrl+V (or the buttons in the Edit tab). Doors and windows go with their wall. On the same level the copy is shifted by 50 cm; on another level it lands in the same place.
 - **Layers** (2D, bottom left): tick other levels to show them over the one you edit, each with its own opacity. Only the level you edit reacts to clicks.
 - **Edit in 3D**: click once to select, then drag. Box selection and the corner, side and turn handles work here too. Tick "Only up to this level" to look inside.
@@ -33,7 +34,7 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Turning objects**: drag the round handle (15° steps, Alt: any angle), type an angle in the Edit tab, or use R.
 - **Layers in 3D**: hide or see through any level, the roof and the ground. See-through parts cannot be clicked.
 - **Cut away front walls** (3D, or the X key): like in the Sims, for every room the wall between it and the camera is built only 80 cm high, so you can look inside. Back walls stay. The cut walls change as you turn the view; from straight above nothing is cut.
-- **Terrain**: pick the Terrain tool and drag the orange points, or set an even slope in the House tab.
+- **Terrain**: pick the Terrain tool and drag the orange points, or set an even slope in the House tab. Drag a box over several points (in 2D, or across the ground in 3D) or Ctrl-click them; drag one and they all go up or down together (the arrow keys too). The panel then has their lowest and highest point, one height for all, Raise or lower all by, and Level them at the average.
 - **To check**: everything that is an estimate. It is amber in the plan.
 - **My houses**: presets, stored in this browser only. The family house is listed there with an Unlock button.
 - **Share**: a code (`HDH1.…`) or a file that contains the whole house. The other person opens it, edits their own copy, and sends a new code back. A shared code or link contains the house unencrypted, so send it only to people who may see the plans.
@@ -72,6 +73,7 @@ HD.register({
   draw2d(ctx) {},              // push SVG strings to ctx.bottom / ctx.out / ctx.top
   build3d(ctx) {},             // const g = ctx.solid(); g.box(...); ctx.add(g, 'plaster', ref)
   fields(ref, element, form) {}, // form.num / text / select / check / button
+  groupFields(refs, form) {},     // optional: extra fields when several of its elements are selected
   find(ref) {}, remove(ref) {},  // only for data stored outside the levels
   global: true,                // set when it belongs to the whole house, not to one level
 });

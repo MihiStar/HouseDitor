@@ -72,7 +72,7 @@
     });
     t.cuts.forEach((q) => c.bottom.push(`<g class="cut${HD.picked({ type: 'cut', id: q.id }) ? ' sel' : ''}" data-ref="cut|${HD.esc(q.id)}|"><rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.d}"/><text x="${q.x + q.w / 2}" y="${q.y + q.d - 250}" class="t-open">${HD.esc(q.name)}</text></g>`));
     if (editing()) for (let k = 0; k < t.z.length; k++) {
-      const x = t.x0 + (k % t.nx) * t.step, y = t.y0 + Math.floor(k / t.nx) * t.step, on = HD.same(c.sel, { type: 'tpoint', id: 'p' + k });
+      const x = t.x0 + (k % t.nx) * t.step, y = t.y0 + Math.floor(k / t.nx) * t.step, on = HD.picked({ type: 'tpoint', id: 'p' + k });
       c.top.push(`<g class="tp${on ? ' sel' : ''}" data-ref="tpoint|p${k}|"><circle cx="${x}" cy="${y}" r="${c.px * 8}"/><text x="${x}" y="${y - c.px * 12}" style="font-size:${c.px * 11}px">${HD.z(t.z[k])}</text></g>`);
     }
   }
@@ -106,7 +106,7 @@
     const t = T();
     if (ref.type === 'tpoint') {
       f.num('Ground height here', q.z, (v) => { q.z = v; });
-      f.info('Position', `x ${HD.len(t.x0 + (q.k % t.nx) * t.step)}, y ${HD.len(t.y0 + Math.floor(q.k / t.nx) * t.step)}`);
+      if (HD.selection().length < 2) f.info('Position', `x ${HD.len(t.x0 + (q.k % t.nx) * t.step)}, y ${HD.len(t.y0 + Math.floor(q.k / t.nx) * t.step)}`);
       return;
     }
     if (ref.type === 'cut') {
@@ -117,7 +117,7 @@
     }
     const lv = HD.state.house.levels, b = HD.bounds(lv[lv.length - 1]), mid = (b.x0 + b.x1) / 2, back = Math.round(heightAt(mid, b.y0)), front = Math.round(heightAt(mid, b.y1));
     const even = (zb, zf) => { for (let k = 0; k < t.z.length; k++) t.z[k] = Math.round(zb + ((t.y0 + Math.floor(k / t.nx) * t.step - b.y0) / (b.y1 - b.y0)) * (zf - zb)); };
-    f.info('Single points', 'Pick the Terrain tool, then drag a point up or down in either view, or click it and type a height.');
+    f.info('Single points', 'Pick the Terrain tool, then drag a point up or down in either view, or click it and type a height. Ctrl-click or drag a box (2D, or 3D on the ground) to take several points; drag one of them and they all go up or down together.');
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
     f.info('Size', `${HD.cm((t.nx - 1) * t.step)} × ${HD.len((t.ny - 1) * t.step)}`);
@@ -128,5 +128,13 @@
     f.button(lot ? 'Fit to the lot (+600 cm)' : 'Fit to the house (+600 cm)', () => HD.fitGroundTo(lot || HD.houseBounds(), 6000));
     f.button('Add a ramp or pit', () => { t.cuts.push({ id: HD.uid('c'), name: 'Cut', x: Math.round(b.x1 + 1000), y: Math.round(b.y0), w: 3000, d: 3000, z0: -4000, z1: -3000 }); });
   }
-  HD.register({ id: 'terrain', title: 'Terrain', global: true, normalise, draw2d, build3d, fields, find, types: ['terrain', 'cut', 'tpoint'], remove: (ref) => { if (ref.type === 'cut') { const t = T(); t.cuts = t.cuts.filter((c) => c.id !== ref.id); } } });
+  // several points selected: shift them all, or make them one height (the shared field "Ground height here" sets each one)
+  function groupFields(refs, f) {
+    const qs = refs.map((r) => find(r)).filter(Boolean); if (!qs.length || refs[0].type !== 'tpoint') return;
+    const zs = qs.map((q) => q.z), lo = Math.min(...zs), hi = Math.max(...zs);
+    f.info('Lowest / highest', `${HD.z(lo)} / ${HD.z(hi)}`);
+    f.num('Raise (+) or lower (−) all by', 0, (v) => qs.forEach((q) => { q.z += v; }));
+    f.button('Level them at the average', () => { const a = Math.round(zs.reduce((x, z) => x + z, 0) / zs.length / 10) * 10; qs.forEach((q) => { q.z = a; }); });
+  }
+  HD.register({ id: 'terrain', groupFields, title: 'Terrain', global: true, normalise, draw2d, build3d, fields, find, types: ['terrain', 'cut', 'tpoint'], remove: (ref) => { if (ref.type === 'cut') { const t = T(); t.cuts = t.cuts.filter((c) => c.id !== ref.id); } } });
 })(window.HD);

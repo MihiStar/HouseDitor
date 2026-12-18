@@ -333,3 +333,21 @@ test('the lot keeps corner 1 and side 1 when lengths and angles are typed; it ca
   assert.ok(!hs.some((k) => k.h === 'lotmove' || k.h === 'lotrot' || k.h === 'p0'));
   assert.equal(HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).site.pinned, true);
 });
+
+test('terrain points: box select, Ctrl-click, drag them up together, arrow keys, never mixed with other things', () => {
+  const h = two(); h.terrain = { x0: -6000, y0: -6000, step: 3000, nx: 6, ny: 6, z: Array(36).fill(0), cuts: [] };
+  HD.load(h); HD.setLevel('g'); HD.state.tool = 'terrain'; const z = () => HD.state.house.terrain.z, tp = (k) => ({ type: 'tpoint', id: 'p' + k });
+  // a box over the 2 x 2 points around (-6000..-3000, -6000..-3000)
+  drag(P(-6500, -6500), P(-2500, -2500));
+  assert.deepEqual(HD.selection().map((r) => r.id).sort(), ['p0', 'p1', 'p6', 'p7']);
+  HD.tool.down(P(0, 0, { hit: tp(8), ctrl: true })); HD.tool.up(); assert.equal(HD.selection().length, 5); // Ctrl-click adds
+  HD.tool.down(P(0, 0, { hit: tp(8), ctrl: true })); HD.tool.up(); assert.equal(HD.selection().length, 4); // and takes out
+  // drag one of them 50 px up the screen (px = 10 mm): all four go up 50 cm, the rest stays
+  drag(P(-6000, -6000, { hit: tp(0), px: 10 }), P(-6000, -6500, { px: 10 }));
+  assert.deepEqual([0, 1, 6, 7, 2, 8].map((k) => z()[k]), [500, 500, 500, 500, 0, 0]);
+  HD.tool.nudge(0, -1); assert.equal(z()[7], 550); // arrow up: 5 cm higher
+  HD.undo(); HD.undo(); assert.equal(z()[0], 0);
+  // never a wall and terrain points in one selection
+  HD.toggle({ type: 'wall', id: 'w1', level: 'g' }); assert.ok(HD.selection().every((r) => r.type === 'wall'));
+  HD.selectMany([tp(0), { type: 'wall', id: 'w1', level: 'g' }, { type: 'wall', id: 'w2', level: 'g' }]); assert.deepEqual(HD.selection().map((r) => r.type), ['wall', 'wall']);
+});

@@ -12,7 +12,7 @@
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
     wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door.', lot: 'Click the lot corners one by one (Shift: any angle). Click the first corner, double-click or press Enter to finish. This replaces the lot boundary.', path: 'Click the corners of a path or driveway; click the first corner, double-click or press Enter to finish. It lies on the ground.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
-    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
+    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height. Drag a box (or Ctrl-click) to take several; they go up and down together.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
   };
   const SITETOOLS = [['select', 'Select', 'V'], ['lot', 'Lot boundary', 'L'], ['path', 'Path / driveway', ''], ['terrain', 'Terrain', 'T']];
   function tools() {
@@ -37,13 +37,13 @@
     const f = {
       // lengths are stored in mm and shown in cm, like on the drawings; raw = plain number
       num(label, v, set, lo, hi, raw) {
-        const k = raw ? 1 : 10, i = h('input', { type: 'number', step: 'any', value: String(+(v / k).toFixed(2)) });
+        const k = raw ? 1 : 10, i = h('input', { type: 'number', step: 'any', value: v == null ? '' : String(+(v / k).toFixed(2)), placeholder: v == null ? 'different' : '' });
         i.onchange = () => { const x = parseFloat(i.value); if (!Number.isFinite(x)) { panel(); return; } run(() => set(HD.clamp(raw ? x : Math.round(x * k), lo == null ? -1e6 : lo, hi == null ? 1e6 : hi))); };
         row(raw ? label : label + ' (cm)', i);
       },
-      text(label, v, set) { const i = h('input', { type: 'text', value: v, maxLength: 60 }); i.onchange = () => run(() => set(i.value.trim())); row(label, i, true); },
-      select(label, v, opts, set) { const s = h('select', {}); Object.keys(opts).forEach((k) => s.append(h('option', { value: k, selected: k === v }, opts[k]))); s.onchange = () => run(() => set(s.value)); row(label, s, true); },
-      check(label, v, set) { const i = h('input', { type: 'checkbox', checked: !!v }); i.onchange = () => run(() => set(i.checked)); box.append(h('label', { className: 'chk' }, i, label)); },
+      text(label, v, set) { const i = h('input', { type: 'text', value: v == null ? '' : v, placeholder: v == null ? 'different' : '', maxLength: 60 }); i.onchange = () => run(() => set(i.value.trim())); row(label, i, true); },
+      select(label, v, opts, set) { const s = h('select', {}); if (v == null) s.append(h('option', { value: '', selected: true, disabled: true }, '— different —')); Object.keys(opts).forEach((k) => s.append(h('option', { value: k, selected: k === v }, opts[k]))); s.onchange = () => run(() => set(s.value)); row(label, s, true); },
+      check(label, v, set) { const i = h('input', { type: 'checkbox', checked: !!v }); i.indeterminate = v == null; i.onchange = () => run(() => set(i.checked)); box.append(h('label', { className: 'chk' }, i, label)); },
       info(label, t) { if (label && t.length < 30) box.append(h('div', { className: 'f' }, h('span', {}, label), h('output', {}, t))); else box.append(h('p', { className: 'info' }, t)); },
       button(label, fn) { let b = box.lastElementChild; if (!b || !b.classList.contains('btns')) { b = h('div', { className: 'btns' }); box.append(b); } b.append(h('button', { onclick: () => run(fn) }, label)); },
       // a small table; click(i) makes rows clickable
@@ -51,9 +51,64 @@
         const t = h('table', { className: 'calc' }, h('thead', {}, h('tr', {}, ...head.map((x) => h('th', {}, x)))), h('tbody', {}, ...rows.map((r, i) => h('tr', click ? { className: 'link', onclick: () => click(i), title: 'Select it' } : r[0] === 'All' ? { className: 'sum' } : {}, ...r.map((x) => h('td', {}, x))))));
         box.append(t);
       },
-      rect(q) { f.num('Left', q.x, (v) => { q.x = v; }); f.num('Top', q.y, (v) => { q.y = v; }); f.num('Width', q.w, (v) => { q.w = v; }, 50); f.num('Depth', q.d, (v) => { q.d = v; }, 50); },
+      rect(q) { rectFields(f, q); },
     };
     return f;
+  }
+  const rectFields = (f, q) => { f.num('Left', q.x, (v) => { q.x = v; }); f.num('Top', q.y, (v) => { q.y = v; }); f.num('Width', q.w, (v) => { q.w = v; }, 50); f.num('Depth', q.d, (v) => { q.d = v; }, 50); };
+
+  // ---------- several selected: the fields they have in common, one kind at a time ----------
+  // Each module's own fields are run once per element into a recorder; a field shows when every element has it
+  // (same label), with the value when they agree and empty ("different") when not. A change goes to all of them.
+  function recordFields(ref) {
+    const out = [], seen = {}, m = owner(ref), q = HD.find(ref);
+    const put = (k) => (...a) => { const key = k + '|' + a[0]; seen[key] = (seen[key] || 0) + 1; out.push({ k, key: key + '|' + seen[key], a }); };
+    const f = { num: put('num'), text: put('text'), select: put('select'), check: put('check'), info: put('info'), button: put('button'), table() {}, rect(r) { rectFields(f, r); } };
+    if (m && m.fields && q) m.fields(ref, q, f);
+    return out;
+  }
+  function sharedFields(box, refs) {
+    const all = refs.map(recordFields), f = form(box), n = refs.length;
+    const same = (l) => (l.every((v) => v === l[0]) ? l[0] : null);
+    all[0].forEach((e) => {
+      const l = all.map((r) => r.find((x) => x.key === e.key)); if (l.some((x) => !x)) return; // not on every one of them
+      const vals = l.map((x) => x.a[1]), every = (i) => (v) => l.forEach((x) => x.a[i](v));
+      if (e.k === 'num') f.num(e.a[0], same(vals), every(2), e.a[3], e.a[4], e.a[5]);
+      else if (e.k === 'text') f.text(e.a[0], same(vals), every(2));
+      else if (e.k === 'select') f.select(e.a[0], same(vals), e.a[2], every(3));
+      else if (e.k === 'check') f.check(e.a[0], vals.every((v) => !!v === !!vals[0]) ? !!vals[0] : null, every(2));
+      else if (e.k === 'info') { const v = same(vals); if (v != null) f.info(e.a[0], v); else if (e.a[0]) f.info(e.a[0], 'different'); }
+      else if (e.k === 'button') f.button(`${e.a[0]} (all ${n})`, () => l.forEach((x) => x.a[1]()));
+    });
+    const m = owner(refs[0]); if (m && m.groupFields) m.groupFields(refs, f);
+  }
+  // the kinds in a mixed selection: walls, doors, wardrobes… (rooms all count as rooms), largest first;
+  // a type with several kinds also gets an "all kinds" entry (all objects, all openings)
+  let groupKind = null;
+  function groupKinds(refs) {
+    const kinds = new Map(), types = new Map();
+    refs.forEach((r) => {
+      const q = HD.find(r); if (!q) return;
+      const sub = ['opening', 'item', 'zone', 'out'].includes(r.type), title = sub ? titleOf(r, q) : NAMES[r.type] || r.type, key = r.type + (sub ? '|' + title : '');
+      if (!kinds.has(key)) kinds.set(key, { key, title, refs: [] }); kinds.get(key).refs.push(r);
+      if (!types.has(r.type)) types.set(r.type, new Set()); types.get(r.type).add(key);
+    });
+    const l = [...kinds.values()];
+    types.forEach((keys, type) => { if (keys.size > 1) l.push({ key: type + '|*', title: `${NAMES[type]} (all kinds)`, refs: refs.filter((r) => r.type === type && HD.find(r)) }); });
+    return l.sort((a, b) => b.refs.length - a.refs.length);
+  }
+  function groupTab(box) {
+    const kinds = groupKinds(S.group), count = kinds.filter((k) => !k.key.endsWith('|*'));
+    const deletable = S.group.some((r) => r.type !== 'tpoint'), copyable = S.group.some((r) => r.level);
+    box.append(h('h2', {}, `${S.group.length} selected`), h('p', { className: 'info' }, count.map((k) => `${k.refs.length} × ${k.title}`).join(', ') + (deletable ? '. Drag one of them or use the arrow keys to move them together.' : '. Drag one of them up or down (or use the arrow keys) and they all go up or down together.') + ' Ctrl-click takes one out.'));
+    if (deletable) box.append(h('div', { className: 'btns' }, copyable ? h('button', { onclick: doCopy }, 'Copy') : null, copyable ? h('button', { onclick: doCut }, 'Cut') : null, h('button', { className: 'danger', onclick: () => HD.removeMany(S.group) }, 'Delete')));
+    if (!kinds.length) return;
+    const cur = kinds.find((k) => k.key === groupKind) || kinds[0];
+    const s = h('select', { 'aria-label': 'Which of the selected to edit', onchange: () => { groupKind = s.value; panel(); } }, ...kinds.map((k) => h('option', { value: k.key, selected: k === cur }, `${k.refs.length} × ${k.title}`)));
+    box.append(h('h2', {}, kinds.length > 1 ? 'Edit together' : `Edit all ${cur.refs.length} together`));
+    if (kinds.length > 1) box.append(h('label', { className: 'f wide' }, h('span', {}, 'Which ones'), s));
+    sharedFields(box, cur.refs);
+    if (kinds.length > 1) box.append(h('div', { className: 'btns' }, h('button', { onclick: () => HD.selectMany(cur.refs) }, `Keep only these ${cur.refs.length} selected`)));
   }
   const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', out: 'Outdoor', side: 'Lot side', lot: 'Lot', path: 'Path / driveway', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
   const owner = (ref) => HD.modules.find((m) => m.types && m.types.includes(ref.type));
@@ -77,11 +132,8 @@
       const m = owner(sel); if (m && m.fields) m.fields(sel, q, form(box, sel));
       return;
     }
-    if (S.group.length > 1) {
-      const count = {}; S.group.forEach((r) => { const k = NAMES[r.type] || r.type; count[k] = (count[k] || 0) + 1; });
-      box.append(h('h2', {}, `${S.group.length} selected`), h('p', { className: 'info' }, Object.entries(count).map(([k, n]) => `${n} × ${k}`).join(', ') + '. Drag one of them or use the arrow keys to move them together. Ctrl-click takes one out.'));
-      box.append(h('div', { className: 'btns' }, h('button', { onclick: doCopy }, 'Copy'), h('button', { onclick: doCut }, 'Cut'), h('button', { className: 'danger', onclick: () => HD.removeMany(S.group) }, 'Delete')));
-    } else if (q) {
+    if (S.group.length > 1) groupTab(box);
+    else if (q) {
       box.append(h('h2', {}, titleOf(S.sel, q))); const n = noteBox(q); if (n) box.append(n);
       const m = owner(S.sel); if (m && m.fields) m.fields(S.sel, q, form(box, S.sel));
       if (!['roof', 'terrain', 'tpoint', 'side'].includes(S.sel.type)) box.append(h('div', { className: 'btns' }, S.sel.level ? h('button', { onclick: doCopy }, 'Copy') : null, S.sel.level ? h('button', { onclick: doCut }, 'Cut') : null, h('button', { className: 'danger', onclick: () => HD.remove(S.sel) }, 'Delete')));
@@ -305,7 +357,7 @@
       else if (k === 'c' && !String(getSelection())) { e.preventDefault(); doCopy(); } else if (k === 'x') { e.preventDefault(); doCut(); } else if (k === 'v') { e.preventDefault(); doPaste(); }
       return;
     }
-    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel && S.sel.type === 'side') { e.preventDefault(); HD.toast('To remove a corner, use － in the sides table or the Remove corner buttons. The whole boundary goes with “Remove the lot boundary”.'); } else if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
+    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel && S.sel.type === 'side') { e.preventDefault(); HD.toast('To remove a corner, use － in the sides table or the Remove corner buttons. The whole boundary goes with “Remove the lot boundary”.'); } else if (S.sel && HD.selection().every((r) => r.type === 'tpoint')) { e.preventDefault(); HD.toast('Terrain points cannot be deleted. Type a height, or change the size of the ground.'); } else if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
   });
 
   let saveT = 0;

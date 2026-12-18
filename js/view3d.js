@@ -84,7 +84,7 @@
     };
     const add = addFor(1);
     const ball = (x, y, z, ref) => {
-      const on = HD.same(S.sel, ref), mesh = new THREE.Mesh(new THREE.SphereGeometry(on ? 0.26 : 0.18, 14, 10), on ? mats.dotOn : mats.dot);
+      const on = HD.picked(ref), mesh = new THREE.Mesh(new THREE.SphereGeometry(on ? 0.26 : 0.18, 14, 10), on ? mats.dotOn : mats.dot);
       mesh.position.set(x * K, z * K, y * K); mesh.userData = { ref }; group.add(mesh);
     };
     const mods = HD.active().filter((m) => m.build3d);
@@ -240,8 +240,8 @@
         if (p.handle) { if (HD.tool.down(p)) take(p.hz); return; }
         if (picking()) {
           if (!p.ctrl && p.hit && (HD.picked(p.hit) || p.hit.type === 'tpoint') && p.hit.type !== 'roof' && p.hit.type !== 'terrain') { if (HD.tool.down(p)) take(p.at ? p.at.z : HD.level().z); return; }
-          if (S.tool === 'select' && p.mouse) { press.box = true; e.stopPropagation(); dom.setPointerCapture(e.pointerId); return; } // drag = box, click = select (on release)
-          if (p.mouse) ctl.mouseButtons.LEFT = MB.ROTATE; // terrain tool: left-drag on empty space still orbits
+          if (p.mouse && (S.tool === 'select' || !p.hit || p.hit.type === 'terrain' || p.ctrl)) { press.box = true; e.stopPropagation(); dom.setPointerCapture(e.pointerId); return; } // drag = box, click = select (on release)
+          if (p.mouse) ctl.mouseButtons.LEFT = MB.ROTATE; // terrain tool: left-drag on the house still orbits
           return;
         }
         if (HD.tool.down(p)) take(HD.level().z);
@@ -258,7 +258,7 @@
         else if (press && press.box && moved) { // screen-space box: an element counts when all its points are inside and in front of the camera
           mq.hidden = true; const b = box(e), r = dom.getBoundingClientRect(), er = el.getBoundingClientRect(), v = new THREE.Vector3();
           HD.tool.boxSelect((x, y, z) => { v.set(x * K, z * K, y * K).project(cam); const sx = (v.x + 1) / 2 * r.width + r.left - er.left, sy = (1 - v.y) / 2 * r.height + r.top - er.top; return v.z < 1 && sx >= b.x0 && sx <= b.x1 && sy >= b.y0 && sy <= b.y1; }, press.p.ctrl);
-        } else if (press && press.p && !moved) { mq.hidden = true; if (press.p.ctrl && S.tool === 'select') { if (press.p.hit) HD.toggle(press.p.hit); } else HD.select(press.p.hit); }
+        } else if (press && press.p && !moved) { mq.hidden = true; if (press.p.ctrl && (S.tool === 'select' || (press.p.hit && press.p.hit.type === 'tpoint'))) { if (press.p.hit) HD.toggle(press.p.hit); } else HD.select(press.p.hit); }
         press = null;
       };
       dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);

@@ -119,9 +119,10 @@
       q.w = R(r - l); q.d = R(bt - t); q.x = R(cx - q.w / 2); q.y = R(cy - q.d / 2);
     };
   }
-  // several selected elements move together, as one piece (walls keep their doors and windows)
-  function groupMover(refs, x0, y0) {
-    const walls = new Set(refs.filter((r) => r.type === 'wall').map((r) => r.id)), parts = [];
+  // several selected elements move together, as one piece (walls keep their doors and windows).
+  // Terrain points go up or down together, following the pointer up or down the screen (at = the press: sy, px).
+  function groupMover(refs, x0, y0, at) {
+    const walls = new Set(refs.filter((r) => r.type === 'wall').map((r) => r.id)), parts = [], ups = [];
     refs.forEach((ref) => {
       const q = HD.find(ref); if (!q) return;
       if (ref.type === 'wall') { const o = Object.assign({}, q); parts.push((dx, dy) => { q.x1 = o.x1 + dx; q.y1 = o.y1 + dy; q.x2 = o.x2 + dx; q.y2 = o.y2 + dy; }); }
@@ -131,12 +132,17 @@
         parts.push((dx, dy) => { q.pos = R(HD.clamp(p0 + dx * g.ux + dy * g.uy, q.w / 2, Math.max(q.w / 2, g.len - q.w / 2))); });
       } else if (ref.type === 'path') { const o = q.pts.map((p) => ({ x: p.x, y: p.y })); parts.push((dx, dy) => q.pts.forEach((p, i) => { p.x = o[i].x + dx; p.y = o[i].y + dy; })); }
       else if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
+      else if (ref.type === 'tpoint' && at) ups.push([q, q.z]);
     });
-    return (c) => { const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy)); };
+    return (c) => {
+      const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy));
+      if (ups.length) { const dz = HD.round((at.sy - c.sy) * at.px, c.alt ? 10 : 50); ups.forEach(([q, z0]) => { q.z = z0 + dz; }); }
+    };
   }
   // what lies completely inside a selection box on the active level (only layers that are shown).
   // test(x, y, z) says whether a point is in the box: in 2D a plan rectangle, in 3D a screen rectangle.
   function inBox(test) {
+    if (S.tool === 'terrain') { const t = S.house.terrain, out = []; if (t) t.z.forEach((z, k) => { if (test(t.x0 + (k % t.nx) * t.step, t.y0 + Math.floor(k / t.nx) * t.step, z)) out.push({ type: 'tpoint', id: 'p' + k }); }); return out; }
     if (HD.state.site) return HD.state.house.site.paths.filter((q) => q.pts.every((p) => test(p.x, p.y, HD.groundAt ? HD.groundAt(p.x, p.y) : 0))).map((q) => ({ type: 'path', id: q.id }));
     const L = HD.level(), on = (type) => { const m = HD.modules.find((k) => k.types && k.types.includes(type)); return !m || HD.layers[m.id] !== false; };
     const out = [], ref = (type, q) => out.push({ type, id: q.id, level: L.id }), z = L.z, zw = L.z + Math.min(L.h, 1200);
@@ -234,6 +240,7 @@
   function modalStart(kind) {
     if (drag || modal) return false;
     const all = HD.selection();
+    if (all.length && all.every((r) => r.type === 'tpoint')) { HD.toast('Terrain points: drag them up or down, or type a height in the panel.'); return true; }
     const refs = kind === 'g' ? all.filter((r) => HD.groupable(r)) : kind === 'r' ? all.filter((r) => r.type === 'item' || r.type === 'out') : all.filter((r) => RECT.includes(r.type));
     if (!refs.length) { HD.toast(kind === 'g' ? 'Select something to move first.' : kind === 'r' ? 'Select an object (furniture, stairs…) to rotate.' : 'Select a floor, object or ramp to scale.'); return true; }
     const qs = refs.map(HD.find), cs = qs.map((q, i) => (refs[i].type === 'wall' ? { x: (q.x1 + q.x2) / 2, y: (q.y1 + q.y2) / 2 } : RECT.includes(refs[i].type) ? { x: q.x + q.w / 2, y: q.y + q.d / 2 } : { x: q.x, y: q.y }));
@@ -288,12 +295,12 @@
       const t = S.tool, L = HD.level();
       if (t === 'select' || t === 'terrain' || (t === 'zone' && (p.handle || (p.hit && p.hit.type === 'zone')))) {
         if (p.handle) { const fn = resizer(p.handle, p); return begin(p, fn, fn && fn.cleanup ? { cleanup: fn.cleanup } : {}); }
-        if (t === 'select' && p.ctrl && p.hit) { HD.toggle(p.hit); return true; }
-        if (!p.hit) { // select tool, mouse, 2D: drag a box over empty space
-          if (t !== 'select' || p.view !== '2d' || !p.mouse) return false;
+        if (p.ctrl && p.hit && (t === 'select' || p.hit.type === 'tpoint')) { HD.toggle(p.hit); return true; }
+        if (!p.hit) { // select or terrain tool, mouse, 2D: drag a box over empty space
+          if (t === 'zone' || p.view !== '2d' || !p.mouse) return false;
           const b = boxer(p); return begin(p, b.fn, { box: true, end: b.end });
         }
-        if (S.group.length > 1 && HD.picked(p.hit)) { const hit = p.hit; return begin(p, groupMover(S.group, p.x, p.y), { click: () => HD.select(hit) }); }
+        if (S.group.length > 1 && HD.picked(p.hit)) { const hit = p.hit; return begin(p, groupMover(S.group, p.x, p.y, p), { click: () => HD.select(hit) }); }
         HD.select(p.hit);
         const fn = mover(p.hit, p.x, p.y, p.sy, p.px);
         return fn ? begin(p, fn) : p.view === '2d';
@@ -375,7 +382,7 @@
     },
     nudge(dx, dy) { // arrow keys: 50 mm
       if (!S.sel) return false;
-      const fn = S.group.length > 1 ? groupMover(S.group, 0, 0) : mover(S.sel, 0, 0, 0, 1); if (!fn) return false;
+      const fn = S.group.length > 1 ? groupMover(S.group, 0, 0, { sy: 0, px: 1 }) : mover(S.sel, 0, 0, 0, 1); if (!fn) return false;
       HD.edit(() => fn({ x: dx * 50, y: dy * 50, sy: dy * 50, alt: true })); HD.emit('select'); return true;
     },
   };
