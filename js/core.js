@@ -145,7 +145,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.empty = () => HD.normalise({ name: 'New house', levels: [{ id: 'ground', name: 'Ground floor', z: 0, h: 2600, zones: [] }] });
 
   // ---------- state + undo ----------
-  const S = HD.state = { house: null, level: null, sel: null, tool: 'select', toolArg: null, dirty: false };
+  const S = HD.state = { house: null, level: null, sel: null, group: [], tool: 'select', toolArg: null, dirty: false }; // group: several selected (sel = the last one)
   const undo = [], redo = [];
   const snap = () => JSON.stringify(S.house);
   HD.level = (id) => S.house.levels.find((L) => L.id === (id || S.level)) || S.house.levels[0];
@@ -167,18 +167,46 @@ window.HD = { modules: [], builtins: [], locked: [] };
   };
   HD.cancel = () => { if (before) S.house = JSON.parse(before); before = null; HD.emit('change', {}); };
   HD.edit = (fn) => { HD.begin(); fn(S.house); HD.commit(); };
-  const step = (from, to) => { if (!from.length) return; to.push(snap()); S.house = JSON.parse(from.pop()); S.dirty = true; if (!HD.find(S.sel)) S.sel = null; if (!S.house.levels.some((L) => L.id === S.level)) S.level = S.house.levels[0].id; HD.emit('change', {}); HD.emit('select'); };
+  const step = (from, to) => { if (!from.length) return; to.push(snap()); S.house = JSON.parse(from.pop()); S.dirty = true; S.group = S.group.filter(HD.find); if (S.group.length < 2) S.group = []; if (!HD.find(S.sel)) S.sel = null; if (!S.house.levels.some((L) => L.id === S.level)) S.level = S.house.levels[0].id; HD.emit('change', {}); HD.emit('select'); };
   HD.undo = () => step(undo, redo);
   HD.redo = () => step(redo, undo);
   HD.canUndo = () => undo.length > 0;
   HD.canRedo = () => redo.length > 0;
   HD.select = (ref) => {
-    S.sel = ref || null;
+    S.sel = ref || null; S.group = [];
     if (ref && ref.level && ref.level !== S.level) { S.level = ref.level; HD.emit('level'); }
     HD.emit('select');
   };
-  HD.setLevel = (id) => { S.level = id; S.sel = null; HD.emit('level'); HD.emit('select'); };
+  // several at once: only elements of one level (and terrain ramps/pits) can be grouped
+  HD.groupable = (ref) => !!ref && (!!KEYS[ref.type] || ref.type === 'cut');
+  HD.selection = () => (S.group.length ? S.group : S.sel ? [S.sel] : []);
+  HD.picked = (ref) => HD.selection().some((r) => HD.same(r, ref));
+  HD.selectMany = (refs) => {
+    const l = refs.filter(HD.find);
+    if (l.length < 2) { HD.select(l[0]); return; }
+    S.group = l; S.sel = l[l.length - 1];
+    const lv = l.find((r) => r.level); if (lv && lv.level !== S.level) { S.level = lv.level; HD.emit('level'); }
+    HD.emit('select');
+  };
+  HD.toggle = (ref) => { // Ctrl-click: add to or take out of the selection
+    if (!HD.groupable(ref)) { HD.select(ref); return; }
+    let l = HD.selection().filter(HD.groupable);
+    const i = l.findIndex((r) => HD.same(r, ref));
+    if (i >= 0) l.splice(i, 1); else { if (ref.level && ref.level !== S.level) l = []; l.push(ref); }
+    HD.selectMany(l);
+  };
+  HD.setLevel = (id) => { S.level = id; S.sel = null; S.group = []; HD.emit('level'); HD.emit('select'); };
   HD.setTool = (t, arg) => { S.tool = t; S.toolArg = arg || null; HD.emit('tool'); };
+  HD.removeMany = (refs) => {
+    if (refs.length < 2) { HD.remove(refs[0]); return; }
+    HD.edit(() => refs.forEach((ref) => {
+      if (!KEYS[ref.type]) { const m = HD.modules.find((q) => q.remove && q.find && q.find(ref)); if (m) m.remove(ref); return; }
+      const L = HD.level(ref.level), k = KEYS[ref.type];
+      L[k] = L[k].filter((q) => q.id !== ref.id);
+      if (ref.type === 'wall') L.openings = L.openings.filter((p) => p.wall !== ref.id);
+    }));
+    HD.select(null);
+  };
   HD.remove = (ref) => {
     if (!ref || !KEYS[ref.type]) { const m = HD.modules.find((q) => q.remove && q.find && q.find(ref)); if (m) { HD.edit(() => m.remove(ref)); HD.select(null); } return; }
     HD.edit(() => {
@@ -188,10 +216,39 @@ window.HD = { modules: [], builtins: [], locked: [] };
     });
     HD.select(null);
   };
+  // ---------- clipboard (Ctrl+C / Ctrl+X / Ctrl+V), inside this page ----------
+  // Doors and windows go with their wall. Pasting on the level they came from shifts them by 50 cm each time;
+  // on another level they land in the same place, so walls can be carried from floor to floor.
+  HD.clip = null;
+  HD.copy = () => {
+    const refs = HD.selection().filter((r) => KEYS[r.type]); if (!refs.length) return 0;
+    const L = HD.level(refs[0].level), got = (t) => refs.filter((r) => r.type === t && r.level === L.id).map(HD.find).filter(Boolean);
+    const walls = got('wall'), ids = new Set(walls.map((w) => w.id));
+    const openings = L.openings.filter((p) => ids.has(p.wall));
+    const clip = JSON.parse(JSON.stringify({ walls, openings, items: got('item'), rooms: got('room'), zones: got('zone') }));
+    const n = clip.walls.length + clip.items.length + clip.rooms.length + clip.zones.length;
+    if (!n) return 0;
+    HD.clip = Object.assign(clip, { from: L.id, times: {} });
+    return n + clip.openings.length;
+  };
+  HD.cut = () => { const n = HD.copy(); if (n) HD.removeMany(HD.selection().filter((r) => KEYS[r.type])); return n; };
+  HD.paste = () => {
+    const c = HD.clip; if (!c) return 0;
+    const L = HD.level(), t = c.times[L.id] = (c.times[L.id] || 0) + 1, d = 500 * (L.id === c.from ? t : t - 1), refs = [], map = {};
+    const add = (type, list, fn) => list.forEach((o) => { const q = JSON.parse(JSON.stringify(o)); q.id = HD.uid(type[0]); map[o.id] = q.id; fn(q); L[KEYS[type]].push(q); if (type !== 'opening') refs.push({ type, id: q.id, level: L.id }); });
+    HD.edit(() => {
+      add('wall', c.walls, (q) => { q.x1 += d; q.y1 += d; q.x2 += d; q.y2 += d; });
+      add('opening', c.openings, (q) => { q.wall = map[q.wall]; });
+      ['item', 'room', 'zone'].forEach((type) => add(type, c[KEYS[type]], (q) => { q.x += d; q.y += d; }));
+    });
+    HD.selectMany(refs);
+    return refs.length;
+  };
+
   HD.load = (house, opt) => {
     const h = HD.normalise(house);
     undo.length = 0; redo.length = 0;
-    S.house = h; S.sel = null; S.dirty = !!(opt && opt.dirty);
+    S.house = h; S.sel = null; S.group = []; S.dirty = !!(opt && opt.dirty);
     const g = h.levels.find((L) => L.id === 'ground') || h.levels.reduce((a, L) => (Math.abs(L.z) < Math.abs(a.z) ? L : a));
     S.level = g.id;
     HD.emit('load'); HD.emit('level'); HD.emit('select'); HD.emit('change', {});

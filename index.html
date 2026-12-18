@@ -30,7 +30,8 @@
   <main id="stage">
     <section id="pane2d" aria-label="Floor plan">
       <svg id="plan" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Floor plan of the active level"></svg>
-      <div class="float bl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit">Fit</button></div>
+      <div class="float bl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit">Fit</button><button id="layersBtn" aria-expanded="false" aria-controls="layersPop">Layers</button></div>
+      <div id="layersPop" class="pop" hidden></div>
     </section>
     <section id="pane3d" aria-label="3D view">
       <div id="three"></div>

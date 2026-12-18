@@ -10,7 +10,7 @@
       out.push(`<path d="${d}" class="thin arriving"/>`);
     });
     L.items.forEach((q) => {
-      const on = HD.same(sel, { type: 'item', id: q.id, level: L.id }), s = [], { x, y, w, d } = q, cx = x + w / 2, cy = y + d / 2;
+      const on = HD.picked({ type: 'item', id: q.id, level: L.id }), s = [], { x, y, w, d } = q, cx = x + w / 2, cy = y + d / 2;
       s.push(`<rect x="${x}" y="${y}" width="${w}" height="${d}" class="it${q.kind === 'column' || q.kind === 'chimney' ? ' it-solid' : ''}"/>`);
       if (q.kind === 'stairs') {
         const v = q.dir === 'n' || q.dir === 's';

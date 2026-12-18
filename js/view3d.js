@@ -54,7 +54,7 @@
       if (!geo.v.length) return;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo.v, 3)); g.computeVertexNormals();
       let m = mats[mat], own = false;
-      if (ref && ref.type !== 'terrain' && HD.same(S.sel, ref)) { m = m.clone(); m.emissive = new THREE.Color('#1d5fbf'); m.emissiveIntensity = 0.55; own = true; }
+      if (ref && ref.type !== 'terrain' && HD.picked(ref)) { m = m.clone(); m.emissive = new THREE.Color('#1d5fbf'); m.emissiveIntensity = 0.55; own = true; }
       const mesh = new THREE.Mesh(g, m); mesh.userData = { ref, own }; mesh.castShadow = mat !== 'glass' && mat !== 'grass'; mesh.receiveShadow = true; group.add(mesh);
     };
     const ball = (x, y, z, ref) => {
@@ -104,13 +104,13 @@
         const o = new THREE.Vector3(), zp = z == null ? HD.level().z : z, pl = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -zp * K), o) ? { x: o.x / K, y: o.z / K } : null;
         const q = at && (picking() || (hit.type === 'wall' && (S.tool === 'door' || S.tool === 'window'))) ? at : pl || at; if (!q) return null;
         const dist = at ? cam.position.distanceTo(new THREE.Vector3(at.x * K, at.z * K, at.y * K)) : cam.position.distanceTo(ctl.target);
-        return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: (2 * Math.tan(cam.fov * Math.PI / 360) * dist) / dom.clientHeight / K, shift: e.shiftKey, alt: e.altKey, hit, at, view: '3d' };
+        return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: (2 * Math.tan(cam.fov * Math.PI / 360) * dist) / dom.clientHeight / K, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, hit, at, view: '3d' };
       };
       // capture: runs before OrbitControls, so dragging a selected element does not turn the view
       el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !e.isPrimary || !group) return;
         const p = pack(e); press = { x: e.clientX, y: e.clientY, p }; if (!p) return;
-        if (picking() && !(p.hit && (HD.same(p.hit, S.sel) || p.hit.type === 'tpoint') && p.hit.type !== 'roof' && p.hit.type !== 'terrain')) return;
+        if (picking() && (p.ctrl || !(p.hit && (HD.picked(p.hit) || p.hit.type === 'tpoint') && p.hit.type !== 'roof' && p.hit.type !== 'terrain'))) return; // Ctrl-click is handled on release
         if (HD.tool.down(p)) { grab = { z: picking() && p.at ? p.at.z : HD.level().z }; e.stopPropagation(); dom.setPointerCapture(e.pointerId); }
       }, true);
       dom.addEventListener('pointermove', (e) => {
@@ -118,7 +118,7 @@
       });
       const end = (e) => {
         if (grab) { grab = null; HD.tool.up(); }
-        else if (press && press.p && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) HD.select(press.p.hit);
+        else if (press && press.p && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) { if (press.p.ctrl && S.tool === 'select') { if (press.p.hit) HD.toggle(press.p.hit); } else HD.select(press.p.hit); }
         press = null;
       };
       dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);

@@ -1,5 +1,5 @@
 /* Editing tools, shared by the 2D and 3D views. Each view turns the pointer into a plan point and calls HD.tool.*
- * p = { x, y (mm), hit (element under the pointer), handle, px (mm per screen pixel), sx, sy, shift, alt, view } */
+ * p = { x, y (mm), hit (element under the pointer), handle, px (mm per screen pixel), sx, sy, shift, alt, ctrl, mouse, view } */
 (function (HD) {
   'use strict';
   const S = HD.state, R = Math.round;
@@ -50,9 +50,70 @@
     if (['item', 'room', 'zone', 'cut'].includes(ref.type)) { const ox = q.x, oy = q.y; return (c) => { q.x = grid(ox + c.x - x0, c); q.y = grid(oy + c.y - y0, c); }; }
     return null;
   }
+  // an edge of a rectangle: snaps to wall faces and ends, then to the 50 mm grid
+  function edge(v, ax, p) {
+    if (p.alt) return R(v);
+    let best = null; const tol = p.px * 10, other = ax === 'x' ? 'y' : 'x';
+    HD.level().walls.forEach((w) => {
+      const c = [w[ax + 1], w[ax + 2]]; if (Math.abs(w[other + 1] - w[other + 2]) > 2 && Math.abs(w[ax + 1] - w[ax + 2]) < 2) c.push(w[ax + 1] - w.t / 2, w[ax + 1] + w.t / 2);
+      c.forEach((k) => { const d = Math.abs(k - v); if (d < tol && (!best || d < best.d)) best = { v: k, d }; });
+    });
+    return best ? best.v : HD.round(v, 50);
+  }
+  // rectangles (floors, openings in the floor, objects, ramps): a handle on every corner and side
+  HD.HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  function rectResizer(q, handle) {
+    const x0 = q.x, y0 = q.y, x1 = q.x + q.w, y1 = q.y + q.d, M = 50;
+    return (c) => {
+      if (handle.includes('w')) { const x = Math.min(edge(c.x, 'x', c), x1 - M); q.x = x; q.w = x1 - x; }
+      if (handle.includes('e')) q.w = Math.max(edge(c.x, 'x', c), x0 + M) - x0;
+      if (handle.includes('n')) { const y = Math.min(edge(c.y, 'y', c), y1 - M); q.y = y; q.d = y1 - y; }
+      if (handle.includes('s')) q.d = Math.max(edge(c.y, 'y', c), y0 + M) - y0;
+    };
+  }
+  // several selected elements move together, as one piece (walls keep their doors and windows)
+  function groupMover(refs, x0, y0) {
+    const walls = new Set(refs.filter((r) => r.type === 'wall').map((r) => r.id)), parts = [];
+    refs.forEach((ref) => {
+      const q = HD.find(ref); if (!q) return;
+      if (ref.type === 'wall') { const o = Object.assign({}, q); parts.push((dx, dy) => { q.x1 = o.x1 + dx; q.y1 = o.y1 + dy; q.x2 = o.x2 + dx; q.y2 = o.y2 + dy; }); }
+      else if (ref.type === 'opening') {
+        if (walls.has(q.wall)) return;
+        const w = HD.level(ref.level).walls.find((k) => k.id === q.wall), g = HD.wallGeo(w), p0 = q.pos;
+        parts.push((dx, dy) => { q.pos = R(HD.clamp(p0 + dx * g.ux + dy * g.uy, q.w / 2, Math.max(q.w / 2, g.len - q.w / 2))); });
+      } else if (['item', 'room', 'zone', 'cut'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
+    });
+    return (c) => { const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy)); };
+  }
+  // what lies completely inside a box on the active level (only layers that are shown)
+  function inBox(b) {
+    const L = HD.level(), on = (type) => { const m = HD.modules.find((k) => k.types && k.types.includes(type)); return !m || HD.layers[m.id] !== false; };
+    const inside = (x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1, out = [], ref = (type, q) => out.push({ type, id: q.id, level: L.id });
+    const rectIn = (q) => { const sw = q.rot === 90 || q.rot === 270, w = sw ? q.d : q.w, d = sw ? q.w : q.d, cx = q.x + q.w / 2, cy = q.y + q.d / 2; return inside(cx - w / 2, cy - d / 2) && inside(cx + w / 2, cy + d / 2); };
+    if (on('wall')) {
+      L.walls.forEach((w) => { if (inside(w.x1, w.y1) && inside(w.x2, w.y2)) ref('wall', w); });
+      L.openings.forEach((p) => { const w = L.walls.find((k) => k.id === p.wall), g = w && HD.wallGeo(w); if (g && inside(w.x1 + g.ux * p.pos, w.y1 + g.uy * p.pos)) ref('opening', p); });
+    }
+    if (on('zone')) L.zones.forEach((z) => { if (rectIn(z)) ref('zone', z); });
+    if (on('item')) L.items.forEach((q) => { if (rectIn(q)) ref('item', q); });
+    if (on('room')) L.rooms.forEach((r) => { if (inside(r.x, r.y)) ref('room', r); });
+    return out;
+  }
+  function boxer(p) {
+    const a = { x: p.x, y: p.y };
+    return {
+      fn: (c) => { HD.marquee = { x0: Math.min(a.x, c.x), y0: Math.min(a.y, c.y), x1: Math.max(a.x, c.x), y1: Math.max(a.y, c.y) }; HD.emit('preview'); },
+      end: (moved) => {
+        const b = HD.marquee; HD.marquee = null; HD.emit('preview');
+        if (!moved || !b) { if (!p.ctrl) HD.select(null); return; }
+        const got = inBox(b);
+        if (p.ctrl) { const l = HD.selection().filter(HD.groupable); got.forEach((r) => { if (!l.some((k) => HD.same(k, r))) l.push(r); }); HD.selectMany(l); } else HD.selectMany(got);
+      },
+    };
+  }
   function resizer(handle) {
     const q = HD.find(S.sel); if (!q) return null;
-    if (handle === 'size') return (c) => { q.w = Math.max(50, grid(c.x - q.x, c)); q.d = Math.max(50, grid(c.y - q.y, c)); };
+    if (HD.HANDLES.includes(handle)) return rectResizer(q, handle);
     const n = +handle, org = { x: q['x' + (3 - n)], y: q['y' + (3 - n)] }, ops = HD.openingsOf(HD.level(), q).map((z) => [z, z.pos]), ox = q['x' + n], oy = q['y' + n], g = HD.wallGeo(q);
     return (c) => {
       const s = snap(c, org, q); if (Math.hypot(s.x - org.x, s.y - org.y) < 100) return;
@@ -68,14 +129,19 @@
     q.w = Math.min(q.w, Math.floor(len)); q.pos = R(HD.clamp(grid(HD.project(w, p.x, p.y).u, p), q.w / 2, len - q.w / 2));
     HD.edit(() => L.openings.push(q)); HD.select({ type: 'opening', id, level: L.id });
   }
-  const begin = (p, fn) => { drag = { fn, sx: p.sx, sy: p.sy, on: false }; return true; };
+  const begin = (p, fn, more) => { drag = Object.assign({ fn, sx: p.sx, sy: p.sy, on: false }, more); return true; };
 
   HD.tool = {
     down(p) { // true = the tool uses this press; false = the view may pan or turn
       const t = S.tool, L = HD.level();
       if (t === 'select' || t === 'terrain' || (t === 'zone' && (p.handle || (p.hit && p.hit.type === 'zone')))) {
         if (p.handle) return begin(p, resizer(p.handle));
-        if (!p.hit) return false;
+        if (t === 'select' && p.ctrl && p.hit) { HD.toggle(p.hit); return true; }
+        if (!p.hit) { // select tool, mouse, 2D: drag a box over empty space
+          if (t !== 'select' || p.view !== '2d' || !p.mouse) return false;
+          const b = boxer(p); return begin(p, b.fn, { box: true, end: b.end });
+        }
+        if (S.group.length > 1 && HD.picked(p.hit)) { const hit = p.hit; return begin(p, groupMover(S.group, p.x, p.y), { click: () => HD.select(hit) }); }
         HD.select(p.hit);
         const fn = mover(p.hit, p.x, p.y, p.sy, p.px);
         return fn ? begin(p, fn) : p.view === '2d';
@@ -96,15 +162,20 @@
     },
     move(p) {
       if (drag) {
-        if (!drag.on) { if (Math.hypot(p.sx - drag.sx, p.sy - drag.sy) < 4) return; drag.on = true; HD.begin(); }
-        drag.fn(p); HD.live();
+        if (!drag.on) { if (Math.hypot(p.sx - drag.sx, p.sy - drag.sy) < 4) return; drag.on = true; if (!drag.box) HD.begin(); }
+        drag.fn(p); if (!drag.box) HD.live();
       } else if (S.tool === 'wall' && from) { const s = snap(p, from); setPreview({ x1: from.x, y1: from.y, x2: s.x, y2: s.y, t: 100 }); }
     },
-    up() { if (drag) { const on = drag.on; drag = null; if (on) { HD.commit(); HD.emit('select'); } } },
-    cancel() { if (drag && drag.on) HD.cancel(); drag = null; from = null; setPreview(null); },
+    up() {
+      if (!drag) return;
+      const d = drag; drag = null;
+      if (d.box) d.end(d.on);
+      else if (d.on) { HD.commit(); HD.emit('select'); } else if (d.click) d.click();
+    },
+    cancel() { if (drag && drag.on && !drag.box) HD.cancel(); if (HD.marquee) { HD.marquee = null; HD.emit('preview'); } drag = null; from = null; setPreview(null); },
     nudge(dx, dy) { // arrow keys: 50 mm
       if (!S.sel) return false;
-      const fn = mover(S.sel, 0, 0, 0, 1); if (!fn) return false;
+      const fn = S.group.length > 1 ? groupMover(S.group, 0, 0) : mover(S.sel, 0, 0, 0, 1); if (!fn) return false;
       HD.edit(() => fn({ x: dx * 50, y: dy * 50, sy: dy * 50, alt: true })); HD.emit('select'); return true;
     },
   };

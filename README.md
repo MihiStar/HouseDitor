@@ -7,13 +7,16 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 
 ## Use
 - **Levels**: the buttons at the top of the plan. **Views**: 2D, 2D + 3D, or 3D.
-- **Edit in 2D**: click to select, drag to move. Round handles change the length of a wall.
+- **Edit in 2D**: click to select, drag to move. Round handles change the length of a wall. Floor slabs, floor openings, objects and ramps have square handles on every corner and side; edges snap to wall faces (Alt: no snapping).
+- **Select several**: drag a box over empty space (only what is completely inside), Ctrl-click to add or take out one element. Drag one of them or use the arrows to move them together. Right-drag pans the plan.
+- **Copy, cut, paste**: Ctrl+C, Ctrl+X, Ctrl+V (or the buttons in the Edit tab). Doors and windows go with their wall. On the same level the copy is shifted by 50 cm; on another level it lands in the same place.
+- **Layers** (2D, bottom left): tick other levels to show them over the one you edit, each with its own opacity. Only the level you edit reacts to clicks.
 - **Edit in 3D**: click once to select, then drag. Tick "Only up to this level" to look inside.
 - **Terrain**: pick the Terrain tool and drag the orange points, or set an even slope in the House tab.
 - **To check**: everything that is an estimate. It is amber in the plan.
 - **My houses**: presets, stored in this browser only. The family house is listed there with an Unlock button.
 - **Share**: a code (`HDH1.…`) or a file that contains the whole house. The other person opens it, edits their own copy, and sends a new code back. A shared code or link contains the house unencrypted, so send it only to people who may see the plans.
-- Keys: V, W, D, N, R, F and T pick tools; arrows move 5 cm; Delete; Ctrl+Z and Ctrl+Y; Esc. While drawing, Shift allows any angle and Alt turns snapping off.
+- Keys: V, W, D, N, R, F and T pick tools; arrows move 5 cm; Delete; Ctrl+Z and Ctrl+Y; Ctrl+C, Ctrl+X, Ctrl+V; Esc. While drawing, Shift allows any angle and Alt turns snapping off.
 
 ## Files
 | File | Role |

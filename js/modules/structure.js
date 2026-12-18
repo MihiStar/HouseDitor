@@ -32,7 +32,7 @@
 
   function draw2d(c) {
     const { L, out, sel } = c;
-    const cls = (type, q) => (HD.same(sel, { type, id: q.id, level: L.id }) ? ' sel' : '') + (q.est ? ' est' : '');
+    const cls = (type, q) => (HD.picked({ type, id: q.id, level: L.id }) ? ' sel' : '') + (q.est ? ' est' : '');
     const ref = (type, q) => `data-ref="${type}|${esc(q.id)}|${esc(L.id)}"`;
     const rect = (z) => `x="${z.x}" y="${z.y}" width="${z.w}" height="${z.d}"`;
     L.zones.filter((z) => z.kind === 'floor').forEach((z) => out.push(`<rect ${rect(z)} class="floor${cls('zone', z)}" ${c.mode === 'zone' ? ref('zone', z) : ''}/>`));

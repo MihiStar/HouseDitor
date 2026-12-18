@@ -34,16 +34,29 @@
     const mods = HD.active().filter((m) => m.draw2d);
     c.mid = () => mods.filter((m) => m.under).forEach((m) => m.draw2d(c));
     mods.filter((m) => !m.under).forEach((m) => m.draw2d(c));
-    const lower = HD.layers.ghost && S.house.levels[S.house.levels.indexOf(L) - 1];
-    if (lower) lower.walls.forEach((w) => c.out.push(`<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke-width="${w.t}" class="ghost"/>`));
+    // other levels shown over this one (Layers button): faded, and clicks go through them
+    const over = S.house.levels.filter((o) => o !== L && HD.overlay[o.id] != null).map((o) => {
+      const oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] }, om = mods.filter((m) => !m.global);
+      oc.mid = () => om.filter((m) => m.under).forEach((m) => m.draw2d(oc));
+      om.filter((m) => !m.under).forEach((m) => m.draw2d(oc));
+      return `<g class="overlay" opacity="${HD.overlay[o.id]}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
+    });
     if (HD.layers.dims !== false) chains(L, c.top);
-    const q = HD.find(S.sel), r = k * 6;
-    if (q && S.sel.type === 'wall' && S.sel.level === L.id) [1, 2].forEach((n) => c.top.push(`<circle cx="${q['x' + n]}" cy="${q['y' + n]}" r="${r}" class="handle" data-h="${n}"/>`));
-    if (q && ['item', 'zone', 'cut'].includes(S.sel.type) && !q.rot && (!S.sel.level || S.sel.level === L.id)) c.top.push(`<rect x="${q.x + q.w - r}" y="${q.y + q.d - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="size"/>`);
+    const q = HD.find(S.sel), r = k * 6, one = S.group.length < 2;
+    if (one && q && S.sel.type === 'wall' && S.sel.level === L.id) [1, 2].forEach((n) => c.top.push(`<circle cx="${q['x' + n]}" cy="${q['y' + n]}" r="${r}" class="handle" data-h="${n}"/>`));
+    if (one && q && ['item', 'zone', 'cut'].includes(S.sel.type) && !q.rot && (!S.sel.level || S.sel.level === L.id)) {
+      const xs = { w: q.x, e: q.x + q.w }, ys = { n: q.y, s: q.y + q.d };
+      HD.HANDLES.forEach((hd) => {
+        const x = hd.includes('w') ? xs.w : hd.includes('e') ? xs.e : q.x + q.w / 2, y = hd.includes('n') ? ys.n : hd.includes('s') ? ys.s : q.y + q.d / 2;
+        c.top.push(`<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd}"/>`);
+      });
+    }
+    const mq = HD.marquee;
+    if (mq) c.top.push(`<rect x="${mq.x0}" y="${mq.y0}" width="${mq.x1 - mq.x0}" height="${mq.y1 - mq.y0}" class="marquee"/>`);
     const p = HD.preview;
     if (p) c.top.push(`<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke-width="${p.t || 100}" class="preview"/><text x="${(p.x1 + p.x2) / 2}" y="${(p.y1 + p.y2) / 2 - k * 14}" class="t-prev" style="font-size:${k * 13}px">${HD.m(Math.hypot(p.x2 - p.x1, p.y2 - p.y1))} m</text>`);
     svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
-    svg.innerHTML = c.bottom.concat(c.out, c.top).join('');
+    svg.innerHTML = c.bottom.concat(c.out, over, c.top).join('');
   }
   const queue = (live) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render(live)); };
   const fit = () => {
@@ -52,6 +65,7 @@
   };
   const zoom = (f, at) => { f = HD.clamp(box.w * f, 800, 300000) / box.w; box = { x: at.x - (at.x - box.x) * f, y: at.y - (at.y - box.y) * f, w: box.w * f, h: box.h * f }; queue(); };
 
+  HD.overlay = {}; // level id -> opacity (0..1) of levels shown over the active one
   HD.plan = {
     fit, zoomBy: (f) => zoom(f, { x: box.x + box.w / 2, y: box.y + box.h / 2 }),
     init(el) {
@@ -59,7 +73,7 @@
       const P = new Map(); let mode = null, start = null, pinch = null;
       const pack = (e, target) => {
         const q = pt(e), find = (s) => (target && target.closest ? target.closest(s) : null), n = find('[data-ref]'), h = find('[data-h]'), r = n ? n.getAttribute('data-ref').split('|') : null;
-        return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: px(), shift: e.shiftKey, alt: e.altKey, hit: r ? Object.assign({ type: r[0], id: r[1] }, r[2] ? { level: r[2] } : {}) : null, handle: h ? h.getAttribute('data-h') : null, view: '2d' };
+        return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: px(), shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, mouse: e.pointerType !== 'touch', hit: r ? Object.assign({ type: r[0], id: r[1] }, r[2] ? { level: r[2] } : {}) : null, handle: h ? h.getAttribute('data-h') : null, view: '2d' };
       };
       const spread = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 } }; };
       svg.addEventListener('pointerdown', (e) => {

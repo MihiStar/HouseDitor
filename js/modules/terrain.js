@@ -42,7 +42,7 @@
       const m = d.match(/^M(-?\d+) (-?\d+)/); if (!m) return;
       c.bottom.push(`<path d="${d}" class="contour${k % 2 ? '' : ' major'}"/><text x="${+m[1] + 120}" y="${+m[2] - 60}" class="t-contour">${HD.z(k * 500)}</text>`);
     });
-    t.cuts.forEach((q) => c.bottom.push(`<g class="cut${HD.same(c.sel, { type: 'cut', id: q.id }) ? ' sel' : ''}" data-ref="cut|${HD.esc(q.id)}|"><rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.d}"/><text x="${q.x + q.w / 2}" y="${q.y + q.d - 250}" class="t-open">${HD.esc(q.name)}</text></g>`));
+    t.cuts.forEach((q) => c.bottom.push(`<g class="cut${HD.picked({ type: 'cut', id: q.id }) ? ' sel' : ''}" data-ref="cut|${HD.esc(q.id)}|"><rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.d}"/><text x="${q.x + q.w / 2}" y="${q.y + q.d - 250}" class="t-open">${HD.esc(q.name)}</text></g>`));
     if (editing()) for (let k = 0; k < t.z.length; k++) {
       const x = t.x0 + (k % t.nx) * t.step, y = t.y0 + Math.floor(k / t.nx) * t.step, on = HD.same(c.sel, { type: 'tpoint', id: 'p' + k });
       c.top.push(`<g class="tp${on ? ' sel' : ''}" data-ref="tpoint|p${k}|"><circle cx="${x}" cy="${y}" r="${c.px * 8}"/><text x="${x}" y="${y - c.px * 12}" style="font-size:${c.px * 11}px">${HD.z(t.z[k])}</text></g>`);

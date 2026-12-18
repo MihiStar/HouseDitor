@@ -29,3 +29,57 @@ test('hostile input is cleaned', () => {
   assert.equal(L.walls.length, 1); assert.equal(L.items.length, 0); assert.ok(h.terrain.z.length <= 3600);
   assert.throws(() => HD.normalise({}));
 });
+
+// a small two-level house for the editing tests
+const two = () => HD.normalise({ name: 'Two', levels: [
+  { id: 'g', name: 'Ground', z: 0, h: 2600, walls: [{ id: 'w1', x1: 0, y1: 0, x2: 5000, y2: 0, t: 300 }, { id: 'w2', x1: 5000, y1: 0, x2: 5000, y2: 4000, t: 300 }], openings: [{ id: 'o1', wall: 'w1', type: 'window', pos: 2500, w: 1200, h: 1400, sill: 900 }],
+    items: [{ id: 'i1', kind: 'table', x: 1000, y: 1000, w: 900, d: 1600 }], rooms: [{ id: 'r1', name: 'Hall', x: 2500, y: 2000 }], zones: [{ id: 'z1', kind: 'hole', x: 3000, y: 2500, w: 1000, d: 1000 }] },
+  { id: 'u', name: 'Upper', z: 2900, h: 2500 }] });
+const P = (x, y, more) => Object.assign({ x, y, sx: x / 10, sy: y / 10, px: 1, view: '2d', mouse: true }, more);
+const drag = (a, b) => { HD.tool.down(a); HD.tool.move(b); HD.tool.up(); };
+
+test('rectangles resize from every corner and side', () => {
+  HD.load(two()); HD.state.tool = 'select';
+  const ref = { type: 'zone', id: 'z1', level: 'g' }, z = () => HD.find(ref);
+  HD.select(ref); drag(P(3000, 2500, { handle: 'nw' }), P(2500, 2000, { handle: 'nw' }));
+  assert.deepEqual([z().x, z().y, z().w, z().d], [2500, 2000, 1500, 1500]);
+  drag(P(4000, 2750, { handle: 'e' }), P(4600, 2750));
+  assert.deepEqual([z().x, z().w], [2500, 2100]);
+  drag(P(3550, 2000, { handle: 'n' }), P(3550, 9000)); // past the other side: stops 5 cm before it
+  assert.deepEqual([z().y, z().d], [3450, 50]);
+  drag(P(2500, 3500, { handle: 'sw' }), P(4975, 3500)); // snaps to the inner face of wall w2 (x 4850) when close... else grid
+  assert.ok(z().x <= 4550 && z().w >= 50);
+});
+
+test('box select, move together, Ctrl-click out, undo', () => {
+  HD.load(two()); HD.state.tool = 'select';
+  drag(P(-500, -500), P(5500, 4500)); // whole ground floor
+  const sel = HD.selection().map((r) => r.type + ':' + r.id).sort();
+  assert.deepEqual(sel, ['item:i1', 'opening:o1', 'room:r1', 'wall:w1', 'wall:w2', 'zone:z1']);
+  const before = JSON.stringify(HD.state.house);
+  drag(P(2500, 2000, { hit: { type: 'room', id: 'r1', level: 'g' } }), P(3500, 3000));
+  const L = HD.level('g');
+  assert.deepEqual([L.walls[0].x1, L.walls[0].y1, L.items[0].x, L.rooms[0].y, L.zones[0].x, L.openings[0].pos], [1000, 1000, 2000, 3000, 4000, 2500]); // the window rides on its wall
+  HD.undo(); assert.equal(JSON.stringify(HD.state.house), before);
+  HD.selectMany([{ type: 'wall', id: 'w1', level: 'g' }, { type: 'item', id: 'i1', level: 'g' }, { type: 'room', id: 'r1', level: 'g' }]);
+  HD.tool.down(P(0, 0, { ctrl: true, hit: { type: 'item', id: 'i1', level: 'g' } })); HD.tool.up();
+  assert.deepEqual(HD.selection().map((r) => r.id), ['w1', 'r1']);
+  HD.tool.down(P(-900, -900)); HD.tool.up(); // click on empty space clears it
+  assert.equal(HD.selection().length, 0);
+});
+
+test('copy, paste on the same and another level, cut', () => {
+  HD.load(two());
+  HD.selectMany([{ type: 'wall', id: 'w1', level: 'g' }, { type: 'item', id: 'i1', level: 'g' }]);
+  assert.equal(HD.copy(), 3); // wall + its window + table
+  assert.equal(HD.paste(), 2);
+  let L = HD.level('g'); assert.equal(L.walls.length, 3); assert.equal(L.openings.length, 2);
+  const w = L.walls[2]; assert.deepEqual([w.x1, w.y1], [500, 500]); assert.notEqual(w.id, 'w1');
+  assert.equal(L.openings[1].wall, w.id);
+  HD.setLevel('u'); HD.paste(); L = HD.level('u');
+  assert.deepEqual([L.walls[0].x1, L.walls[0].y1, L.items[0].x], [0, 0, 1000]); // same place on another level
+  HD.paste(); assert.equal(L.walls[1].x1, 500);
+  HD.setLevel('g'); HD.select({ type: 'item', id: 'i1', level: 'g' }); assert.equal(HD.cut(), 1);
+  assert.equal(HD.level('g').items.length, 1); HD.undo(); assert.equal(HD.level('g').items.length, 2);
+  HD.select({ type: 'opening', id: 'o1', level: 'g' }); assert.equal(HD.copy(), 0); // a window alone is not copied
+});
