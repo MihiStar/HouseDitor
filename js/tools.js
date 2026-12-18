@@ -338,7 +338,7 @@
           if (id) HD.select({ type: 'opening', id, level: L.id }); else HD.toast('Too short for a panorama window.');
         } });
       }
-      if (t === 'room') { const id = HD.uid('r'); HD.edit(() => L.rooms.push({ id, name: 'Room', x: R(p.x), y: R(p.y), area: null })); HD.setTool('select'); HD.select({ type: 'room', id, level: L.id }); return true; }
+      if (t === 'room') { const id = HD.uid('r'); HD.edit(() => L.rooms.push({ id, name: HD.t ? HD.t('Room') : 'Room', x: R(p.x), y: R(p.y), area: null })); HD.setTool('select'); HD.select({ type: 'room', id, level: L.id }); return true; }
       if (t === 'outfloor' || t === 'lot' || t === 'path') { // click corner by corner; click the first one again, double-click or Enter to finish
         const first = poly && poly[0], lastP = poly && poly[poly.length - 1];
         if (poly && poly.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < p.px * 14) { finishPoly(); return true; }

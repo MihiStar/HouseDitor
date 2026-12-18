@@ -157,7 +157,8 @@
       if (r.added.length) t.push(`new: ${r.added.join(', ')}`);
       if (r.shared.length) t.push(`one space, two names: ${r.shared.join('; ')}`);
       if (r.open.length) t.push(`not enclosed by walls (no area): ${r.open.join(', ')}`);
-      HD.toast(t.join(' · ') + (r.added.length ? '. Click a name to rename it. Ctrl+Z undoes all of it.' : '.'));
+      if (r.added.length) t.push('Click a name to rename it. Ctrl+Z undoes all of it.');
+      HD.toast(t.join(' · '));
     } }, 'Recalculate rooms and areas')));
     if (HD.clip) box.append(h('div', { className: 'btns' }, h('button', { onclick: doPaste }, 'Paste here (Ctrl+V)')));
   }
@@ -170,7 +171,7 @@
     ['roof', 'terrain'].forEach((t) => { const ref = { type: t, id: t }, q = HD.find(ref), m = owner(ref); if (!q) return; box.append(h('h2', {}, NAMES[t])); const n = noteBox(q); if (n) box.append(n); m.fields(ref, q, form(box, ref)); });
     const t = S.house.terrain; if (t) t.cuts.forEach((c) => box.append(h('button', { className: 'row', onclick: () => { HD.select({ type: 'cut', id: c.id }); show('edit'); } }, c.name, h('small', {}, `${HD.z(c.z0)} to ${HD.z(c.z1)}`))));
     box.append(h('h2', {}, 'Levels')); const f = form(box), lv = S.house.levels;
-    f.button('Add a level on top', () => { const a = lv[lv.length - 1], id = HD.uid('l'); lv.push({ id, name: 'New level', z: a.z + a.h + 300, h: 2600, slab: 300, walls: JSON.parse(JSON.stringify(a.walls.filter((w) => w.ext && !w.h))), openings: [], rooms: [], items: [], zones: JSON.parse(JSON.stringify(a.zones.filter((z) => z.kind === 'floor'))) }); S.level = id; S.sel = null; HD.emit('level'); });
+    f.button('Add a level on top', () => { const a = lv[lv.length - 1], id = HD.uid('l'); lv.push({ id, name: HD.t('New level'), z: a.z + a.h + 300, h: 2600, slab: 300, walls: JSON.parse(JSON.stringify(a.walls.filter((w) => w.ext && !w.h))), openings: [], rooms: [], items: [], zones: JSON.parse(JSON.stringify(a.zones.filter((z) => z.kind === 'floor'))) }); S.level = id; S.sel = null; HD.emit('level'); });
     if (lv.length > 1) f.button('Delete “' + HD.level().name + '”', () => { lv.splice(lv.indexOf(HD.level()), 1); S.level = lv[0].id; S.sel = null; HD.emit('level'); });
   }
 
@@ -484,6 +485,7 @@
   document.querySelectorAll('.tabs button[data-tab]').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
   $('popout').onclick = () => { const w = HD.openWindow(S.site && tab === 'edit' && !S.sel ? 'site' : tab); if (w.kind === 'edit' && S.sel && S.group.length < 2) { w.pin = Object.assign({}, S.sel); drawWin(w); } };
   document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => HD.view3d.look(b.dataset.cam); });
+  const lg = $('lang'); lg.value = HD.lang(); lg.onchange = () => { persist(); HD.setLang(lg.value); };
   $('undo').onclick = HD.undo; $('redo').onclick = HD.redo; $('library').onclick = library; $('share').onclick = share;
   $('zin').onclick = () => HD.plan.zoomBy(0.8); $('zout').onclick = () => HD.plan.zoomBy(1.25); $('zfit').onclick = HD.plan.fit;
   $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
@@ -519,7 +521,7 @@
     levels(); panel(); clearTimeout(saveT); saveT = setTimeout(persist, 400);
   });
   window.addEventListener('pagehide', () => { if (saveT) persist(); });
-  HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); }); HD.on('tool', tools);
+  HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); tools(); }); // the toolbar differs on the Site tab HD.on('tool', tools);
 
   async function fromLink() { // a shared link: the code sits after the #
     if (HD.shareLink(location.hash)) {

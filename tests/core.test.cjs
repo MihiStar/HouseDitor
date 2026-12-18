@@ -433,3 +433,20 @@ test('recalculate rooms: new spaces get a guessed name, all names get their meas
   L.walls.push(W('n', 0, 1000, 3000, 1000));
   const r2 = HD.recalcRooms(L); assert.deepEqual(r2.added, ['Room 1']); assert.ok(Math.abs(hall.area - a(2.8 * 2.8)) < 0.05);
 });
+
+test('languages: English is unchanged; Hungarian translates labels, patterns and pieces, never names from the house', () => {
+  const ctx = { window: null, HD: {}, localStorage: { getItem: () => 'hu', setItem() {} }, navigator: { language: 'en' } }; ctx.window = ctx;
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/i18n.js'), 'utf8'), ctx);
+  const t = ctx.HD.t; assert.equal(ctx.HD.lang(), 'hu');
+  assert.equal(t('Wall (W)'), 'Fal (W)'); assert.equal(t('Thickness (cm)'), 'Vastagság (cm)'); assert.equal(t('7 selected'), '7 kijelölve');
+  assert.equal(t('Level: Földszint (ground floor)'), 'Szint: Földszint (ground floor)'); assert.equal(t('Földszint (ground floor)'), 'Földszint (ground floor)');
+  assert.equal(t('Delete “Kitchen”'), '„Kitchen” törlése'); // a name stays as typed
+  assert.equal(t('4 × Wall, 3 × Wardrobe. Ctrl-click takes one out.').startsWith('4 × Fal, 3 × Szekrény'), true);
+  assert.equal(t('Room'), 'Helyiség'); assert.equal(t('  Share '), '  Megosztás '); assert.equal(t('123 × 456'), '123 × 456');
+  // every pattern has as many holes in Hungarian as in English
+  Object.entries(ctx.HD.HU).forEach(([k, v]) => assert.equal((k.match(/\{=?\}/g) || []).join(), (v.match(/\{=?\}/g) || []).join(), k));
+  // English: the same text back
+  const en = { window: null, HD: {}, localStorage: { getItem: () => 'en', setItem() {} }, navigator: {} }; en.window = en;
+  vm.createContext(en); vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/i18n.js'), 'utf8'), en);
+  assert.equal(en.HD.t('Wall (W)'), 'Wall (W)');
+});

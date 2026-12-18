@@ -33,7 +33,7 @@ input, select, textarea { background: var(--surface); border: 1px solid var(--li
 .brand { font-size: 17px; letter-spacing: -.01em; margin-right: 4px; }
 #houseName { border-color: transparent; background: transparent; font-weight: 600; width: 220px; }
 #houseName:hover, #houseName:focus { border-color: var(--line-strong); background: var(--surface); }
-#saved { color: var(--muted); font-size: 12.5px; }
+#saved { color: var(--muted); font-size: 12.5px; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* gives way before the buttons wrap */
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; }
 .seg button { border: 0; border-radius: 0; } .seg button + button { border-left: 1px solid var(--line); }
 [aria-pressed="true"], .seg button[aria-pressed="true"], [aria-selected="true"] { background: var(--accent-2); color: var(--accent); font-weight: 600; }

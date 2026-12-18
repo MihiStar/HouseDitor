@@ -114,7 +114,8 @@ window.HD = { modules: [], builtins: [], locked: [] };
     for (let s = 0; s < grid.length; s++) if (!grid[s]) { const cells = [], f = fill(grid, nx, ny, s, spaces.length, cells); spaces.push({ area: f.count * G * G / 1e6, edge: f.edge, cells }); }
     const names = new Set(L.rooms.map((r) => r.name)), byId = new Map();
     L.rooms.forEach((r) => { const k = cellOf(r.x, r.y), id = k < 0 ? 0 : grid[k]; if (id > 0 && !spaces[id].edge) { if (!byId.has(id)) byId.set(id, []); byId.get(id).push(r); } else res.open.push(r.name); });
-    const numbered = () => { let n = 1; while (names.has('Room ' + n)) n++; return 'Room ' + n; };
+    const T = (s) => (HD.t ? HD.t(s) : s), room = T('Room'); // names in the chosen language
+    const numbered = () => { let n = 1; while (names.has(room + ' ' + n)) n++; return room + ' ' + n; };
     spaces.forEach((sp, id) => {
       if (!sp || sp.edge || sp.area < 0.8) return;
       let rs = byId.get(id);
@@ -123,8 +124,8 @@ window.HD = { modules: [], builtins: [], locked: [] };
         let best = sp.cells[0], bd = Infinity; const mid = Math.round(cy) * nx + Math.round(cx);
         if (grid[mid] === id) best = mid; else sp.cells.forEach((k) => { const d = (k % nx - cx) ** 2 + (Math.floor(k / nx) - cy) ** 2; if (d < bd) { bd = d; best = k; } });
         const kinds = new Set(L.items.filter((q) => { const k = cellOf(q.x + q.w / 2, q.y + q.d / 2); return k >= 0 && grid[k] === id; }).map((q) => q.kind));
-        const g = GUESS.find(([ks]) => ks.some((k) => kinds.has(k))); let name = g ? g[1] : numbered();
-        if (name === 'Bathroom' && !kinds.has('bath') && kinds.has('wc') && sp.area < 3) name = 'Toilet';
+        const g = GUESS.find(([ks]) => ks.some((k) => kinds.has(k))); let name = g ? T(g[1]) : numbered();
+        if (g && g[1] === 'Bathroom' && !kinds.has('bath') && kinds.has('wc') && sp.area < 3) name = T('Toilet');
         if (g && names.has(name)) { let n = 2; while (names.has(`${name} ${n}`)) n++; name = `${name} ${n}`; }
         names.add(name);
         const r = { id: HD.uid('r'), name, x: Math.round(X0 + (best % nx + 0.5) * G), y: Math.round(Y0 + (Math.floor(best / nx) + 0.5) * G), area: null };
