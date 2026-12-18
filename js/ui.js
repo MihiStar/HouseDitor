@@ -8,9 +8,9 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['room', 'Room name', 'R'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
   const HINTS = {
-    select: 'Drag over empty space to select several. Ctrl-click adds or removes. Right-drag pans.',
+    select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
     wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
     zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.',
   };
@@ -183,7 +183,29 @@
     pop.replaceChildren(h('h3', {}, 'Show levels on top'), h('p', {}, 'Only the level you are editing can be changed. Clicks go through the others.'), ...rows);
   }
   lbtn.onclick = () => { pop.hidden = !pop.hidden; lbtn.setAttribute('aria-expanded', String(!pop.hidden)); lbtn.setAttribute('aria-pressed', String(!pop.hidden)); layersPop(); };
-  HD.on('level', layersPop); HD.on('load', layersPop); HD.on('change', (o) => { if (!o || !o.live) layersPop(); });
+  // the same in 3D: every level, the roof and the ground; all shown and solid unless changed
+  const pop3 = $('layers3dPop'), lbtn3 = $('layers3dBtn');
+  function layers3dPop() {
+    if (pop3.hidden) return;
+    const row = (id, name) => {
+      const v = Object.assign({ on: true, o: 1 }, HD.vis3d[id]), set = (k, val) => { HD.vis3d[id] = Object.assign({ on: true, o: 1 }, HD.vis3d[id], { [k]: val }); HD.emit('layers'); };
+      const pct = h('output', {}, Math.round(v.o * 100) + '%');
+      const r = h('input', { type: 'range', min: '10', max: '100', step: '5', value: String(Math.round(v.o * 100)), disabled: !v.on, 'aria-label': 'Opacity of ' + name });
+      const c = h('input', { type: 'checkbox', checked: v.on });
+      c.onchange = () => { r.disabled = !c.checked; set('on', c.checked); };
+      r.oninput = () => { pct.textContent = r.value + '%'; set('o', r.value / 100); };
+      return h('div', { className: 'lay' }, h('label', {}, c, name + (id === S.level ? ' (editing)' : '')), r, pct);
+    };
+    const rows = [];
+    if (S.house.roof) rows.push(row('roof', 'Roof'));
+    S.house.levels.slice().reverse().forEach((L) => rows.push(row(L.id, L.name)));
+    if (S.house.terrain) rows.push(row('terrain', 'Ground'));
+    pop3.replaceChildren(h('h3', {}, 'Show in 3D'), h('p', {}, 'Untick to hide, slide to see through. See-through parts cannot be clicked.'), ...rows);
+  }
+  lbtn3.onclick = () => { pop3.hidden = !pop3.hidden; lbtn3.setAttribute('aria-expanded', String(!pop3.hidden)); lbtn3.setAttribute('aria-pressed', String(!pop3.hidden)); layers3dPop(); };
+  $('orthoBtn').onclick = () => { HD.view3d.key('Numpad5'); };
+  HD.on('camera', () => $('orthoBtn').setAttribute('aria-pressed', String(HD.view3d.ortho())));
+  HD.on('level', () => { layersPop(); layers3dPop(); }); HD.on('load', () => { layersPop(); layers3dPop(); }); HD.on('change', (o) => { if (!o || !o.live) { layersPop(); layers3dPop(); } });
 
   // ---------- wiring ----------
   function view(v) { $('stage').dataset.view = v; document.querySelectorAll('[data-view]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.view === v)); }); }
@@ -195,10 +217,18 @@
   $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
   const xray = (on) => { HD.xray = on; $('xray').checked = on; HD.emit('layers'); };
   $('xray').onchange = (e) => xray(e.target.checked);
+  HD.on('modal', () => { const m = HD.tool.modal(); $('hint').textContent = m ? `${m.text} · ${m.kind === 'r' ? '' : 'X / Y lock · '}type a number · click or Enter confirms · Esc cancels` : HINTS[S.tool] || ''; });
   $('houseName').onchange = (e) => { const v = e.target.value.trim() || 'House'; HD.edit((q) => { q.name = v; }); };
   window.addEventListener('keydown', (e) => {
     if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(), arrows = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (HD.tool.modal()) { if (HD.tool.key(k)) e.preventDefault(); return; } // G / R / S running: X / Y / numbers / Enter / Esc
+    // Blender's numpad views (top-row digits work too, for laptops); Home and . also fit the 2D plan when 3D is hidden
+    if (/^(Numpad\d|Digit\d|NumpadDecimal|Period|Home)$/.test(e.code) && !e.altKey && !e.shiftKey) {
+      if (HD.view3d.shown() && HD.view3d.key(e.code, e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }
+      if (e.code === 'Home') { HD.plan.fit(); e.preventDefault(); return; }
+    }
+    if (!e.ctrlKey && !e.metaKey && ['g', 'r', 's'].includes(k)) { if (HD.tool.start(k)) e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') { e.preventDefault(); (e.shiftKey ? HD.redo : HD.undo)(); } else if (k === 'y') { e.preventDefault(); HD.redo(); }
       else if (k === 'c' && !String(getSelection())) { e.preventDefault(); doCopy(); } else if (k === 'x') { e.preventDefault(); doCut(); } else if (k === 'v') { e.preventDefault(); doPaste(); }

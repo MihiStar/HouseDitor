@@ -42,15 +42,12 @@
       return `<g class="overlay" opacity="${HD.overlay[o.id]}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
     });
     if (HD.layers.dims !== false) chains(L, c.top);
-    const q = HD.find(S.sel), r = k * 6, one = S.group.length < 2;
-    if (one && q && S.sel.type === 'wall' && S.sel.level === L.id) [1, 2].forEach((n) => c.top.push(`<circle cx="${q['x' + n]}" cy="${q['y' + n]}" r="${r}" class="handle" data-h="${n}"/>`));
-    if (one && q && ['item', 'zone', 'cut'].includes(S.sel.type) && !q.rot && (!S.sel.level || S.sel.level === L.id)) {
-      const xs = { w: q.x, e: q.x + q.w }, ys = { n: q.y, s: q.y + q.d };
-      HD.HANDLES.forEach((hd) => {
-        const x = hd.includes('w') ? xs.w : hd.includes('e') ? xs.e : q.x + q.w / 2, y = hd.includes('n') ? ys.n : hd.includes('s') ? ys.s : q.y + q.d / 2;
-        c.top.push(`<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd}"/>`);
-      });
-    }
+    const r = k * 6;
+    if (S.sel && (!S.sel.level || S.sel.level === L.id) && !HD.tool.modal()) HD.handlesOf(k * 30).forEach((hd) => {
+      if (hd.h === 'rot') c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="rot"><title>Drag to turn (Alt: any angle)</title></circle>`);
+      else if (S.sel.type === 'wall') c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r}" class="handle" data-h="${hd.h}"/>`);
+      else { const q = HD.find(S.sel); c.top.push(`<rect x="${hd.x - r}" y="${hd.y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd.h}"${q.rot ? ` transform="rotate(${q.rot} ${hd.x} ${hd.y})"` : ''}/>`); }
+    });
     const mq = HD.marquee;
     if (mq) c.top.push(`<rect x="${mq.x0}" y="${mq.y0}" width="${mq.x1 - mq.x0}" height="${mq.y1 - mq.y0}" class="marquee"/>`);
     const p = HD.preview;
@@ -77,6 +74,7 @@
       };
       const spread = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 } }; };
       svg.addEventListener('pointerdown', (e) => {
+        if (HD.tool.modal()) { e.preventDefault(); if (e.button === 0) HD.tool.confirm(); else HD.tool.abort(); return; } // G / R / S running
         svg.setPointerCapture(e.pointerId); P.set(e.pointerId, e);
         if (P.size === 2) { if (mode === 'tool') HD.tool.cancel(); mode = 'pinch'; pinch = spread().d; return; }
         if (e.button === 0 && HD.tool.down(pack(e, e.target))) mode = 'tool';
@@ -84,6 +82,7 @@
       });
       svg.addEventListener('pointermove', (e) => {
         if (P.has(e.pointerId)) P.set(e.pointerId, e);
+        if (mode !== 'pinch' && mode !== 'pan') HD.tool.pointer(pack(e, null));
         if (mode === 'pinch') { if (P.size === 2) { const s = spread(); if (s.d > 10) { zoom(pinch / s.d, pt(s.mid)); pinch = s.d; } } return; }
         if (mode === 'pan') { const dx = e.clientX - start.cx, dy = e.clientY - start.cy; if (Math.hypot(dx, dy) > 4) start.moved = true; box.x = start.x - dx * start.k; box.y = start.y - dy * start.k; queue(); return; }
         HD.tool.move(pack(e, mode === 'tool' ? null : e.target));
@@ -99,7 +98,7 @@
       svg.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), pt(e)); }, { passive: false });
       new ResizeObserver(() => { if (!fitted && svg.clientWidth) { fitted = true; fit(); } else queue(); }).observe(svg);
       HD.on('change', (o) => queue(o && o.live));
-      ['select', 'level', 'tool', 'layers', 'preview'].forEach((ev) => HD.on(ev, () => queue()));
+      ['select', 'level', 'tool', 'layers', 'preview', 'modal'].forEach((ev) => HD.on(ev, () => queue()));
       HD.on('load', fit);
     },
   };

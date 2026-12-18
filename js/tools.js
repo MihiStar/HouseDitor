@@ -60,15 +60,43 @@
     });
     return best ? best.v : HD.round(v, 50);
   }
-  // rectangles (floors, openings in the floor, objects, ramps): a handle on every corner and side
+  // rectangles (floors, openings in the floor, objects, ramps): a handle on every corner and side.
+  // Objects can be turned: x / y / w / d describe them upright, rot (degrees, clockwise) turns them around the centre.
   HD.HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  const LOCAL = { nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] };
+  HD.frame = (q) => { const a = (q.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return { cx: q.x + q.w / 2, cy: q.y + q.d / 2, ux: c, uy: s, vx: -s, vy: c }; };
+  HD.corners = (q) => { const f = HD.frame(q); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: f.cx + (f.ux * a * q.w + f.vx * b * q.d) / 2, y: f.cy + (f.uy * a * q.w + f.vy * b * q.d) / 2 })); };
+  // handles of the selection, in plan millimetres; off = how far the turn handle sits outside (mm)
+  HD.handlesOf = (off) => {
+    const q = HD.find(S.sel); if (!q || S.group.length > 1) return [];
+    if (S.sel.type === 'wall') return [1, 2].map((n) => ({ h: String(n), x: q['x' + n], y: q['y' + n] }));
+    if (!['item', 'zone', 'cut'].includes(S.sel.type)) return [];
+    const f = HD.frame(q), at = (a, b, extra) => ({ x: f.cx + (f.ux * a * q.w + f.vx * (b * q.d + (extra || 0))) / 2, y: f.cy + (f.uy * a * q.w + f.vy * (b * q.d + (extra || 0))) / 2 });
+    const out = HD.HANDLES.map((h) => Object.assign({ h }, at(...LOCAL[h])));
+    if (S.sel.type === 'item') out.push(Object.assign({ h: 'rot', stem: at(0, -1) }, at(0, -1, -2 * off)));
+    return out;
+  };
+  const turn = (deg, p) => ((Math.round((p.alt ? deg : HD.round(deg, 15)) * 10) / 10) % 360 + 360) % 360; // Alt: any angle, else 15° steps
   function rectResizer(q, handle) {
-    const x0 = q.x, y0 = q.y, x1 = q.x + q.w, y1 = q.y + q.d, M = 50;
+    if (handle === 'rot') { const f = HD.frame(q); return (c) => { q.rot = turn(Math.atan2(c.y - f.cy, c.x - f.cx) * 180 / Math.PI + 90, c); }; }
+    const M = 50;
+    if (!q.rot) { // upright: edges snap to wall faces
+      const x0 = q.x, y0 = q.y, x1 = q.x + q.w, y1 = q.y + q.d;
+      return (c) => {
+        if (handle.includes('w')) { const x = Math.min(edge(c.x, 'x', c), x1 - M); q.x = x; q.w = x1 - x; }
+        if (handle.includes('e')) q.w = Math.max(edge(c.x, 'x', c), x0 + M) - x0;
+        if (handle.includes('n')) { const y = Math.min(edge(c.y, 'y', c), y1 - M); q.y = y; q.d = y1 - y; }
+        if (handle.includes('s')) q.d = Math.max(edge(c.y, 'y', c), y0 + M) - y0;
+      };
+    }
+    const f = HD.frame(q), w0 = q.w, d0 = q.d, [a, b] = LOCAL[handle]; // turned: work along its own sides, the opposite side stays
     return (c) => {
-      if (handle.includes('w')) { const x = Math.min(edge(c.x, 'x', c), x1 - M); q.x = x; q.w = x1 - x; }
-      if (handle.includes('e')) q.w = Math.max(edge(c.x, 'x', c), x0 + M) - x0;
-      if (handle.includes('n')) { const y = Math.min(edge(c.y, 'y', c), y1 - M); q.y = y; q.d = y1 - y; }
-      if (handle.includes('s')) q.d = Math.max(edge(c.y, 'y', c), y0 + M) - y0;
+      const dx = c.x - f.cx, dy = c.y - f.cy, lu = dx * f.ux + dy * f.uy, lv = dx * f.vx + dy * f.vy, size = (v) => Math.max(M, grid(v, c));
+      let l = -w0 / 2, r = w0 / 2, t = -d0 / 2, bt = d0 / 2;
+      if (a > 0) r = l + size(lu - l); if (a < 0) l = r - size(r - lu);
+      if (b > 0) bt = t + size(lv - t); if (b < 0) t = bt - size(bt - lv);
+      const cl = (l + r) / 2, ct = (t + bt) / 2, cx = f.cx + f.ux * cl + f.vx * ct, cy = f.cy + f.uy * cl + f.vy * ct;
+      q.w = R(r - l); q.d = R(bt - t); q.x = R(cx - q.w / 2); q.y = R(cy - q.d / 2);
     };
   }
   // several selected elements move together, as one piece (walls keep their doors and windows)
@@ -85,20 +113,25 @@
     });
     return (c) => { const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy)); };
   }
-  // what lies completely inside a box on the active level (only layers that are shown)
-  function inBox(b) {
+  // what lies completely inside a selection box on the active level (only layers that are shown).
+  // test(x, y, z) says whether a point is in the box: in 2D a plan rectangle, in 3D a screen rectangle.
+  function inBox(test) {
     const L = HD.level(), on = (type) => { const m = HD.modules.find((k) => k.types && k.types.includes(type)); return !m || HD.layers[m.id] !== false; };
-    const inside = (x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1, out = [], ref = (type, q) => out.push({ type, id: q.id, level: L.id });
-    const rectIn = (q) => { const sw = q.rot === 90 || q.rot === 270, w = sw ? q.d : q.w, d = sw ? q.w : q.d, cx = q.x + q.w / 2, cy = q.y + q.d / 2; return inside(cx - w / 2, cy - d / 2) && inside(cx + w / 2, cy + d / 2); };
+    const out = [], ref = (type, q) => out.push({ type, id: q.id, level: L.id }), z = L.z, zw = L.z + Math.min(L.h, 1200);
+    const rectIn = (q) => HD.corners(q).every((p) => test(p.x, p.y, z));
     if (on('wall')) {
-      L.walls.forEach((w) => { if (inside(w.x1, w.y1) && inside(w.x2, w.y2)) ref('wall', w); });
-      L.openings.forEach((p) => { const w = L.walls.find((k) => k.id === p.wall), g = w && HD.wallGeo(w); if (g && inside(w.x1 + g.ux * p.pos, w.y1 + g.uy * p.pos)) ref('opening', p); });
+      L.walls.forEach((w) => { if (test(w.x1, w.y1, zw) && test(w.x2, w.y2, zw)) ref('wall', w); });
+      L.openings.forEach((p) => { const w = L.walls.find((k) => k.id === p.wall), g = w && HD.wallGeo(w); if (g && test(w.x1 + g.ux * p.pos, w.y1 + g.uy * p.pos, z + p.sill + p.h / 2)) ref('opening', p); });
     }
-    if (on('zone')) L.zones.forEach((z) => { if (rectIn(z)) ref('zone', z); });
+    if (on('zone')) L.zones.forEach((q) => { if (rectIn(q)) ref('zone', q); });
     if (on('item')) L.items.forEach((q) => { if (rectIn(q)) ref('item', q); });
-    if (on('room')) L.rooms.forEach((r) => { if (inside(r.x, r.y)) ref('room', r); });
+    if (on('room')) L.rooms.forEach((r) => { if (test(r.x, r.y, z)) ref('room', r); });
     return out;
   }
+  const boxSelect = (test, add) => {
+    const got = inBox(test);
+    if (add) { const l = HD.selection().filter(HD.groupable); got.forEach((r) => { if (!l.some((k) => HD.same(k, r))) l.push(r); }); HD.selectMany(l); } else HD.selectMany(got);
+  };
   function boxer(p) {
     const a = { x: p.x, y: p.y };
     return {
@@ -106,14 +139,13 @@
       end: (moved) => {
         const b = HD.marquee; HD.marquee = null; HD.emit('preview');
         if (!moved || !b) { if (!p.ctrl) HD.select(null); return; }
-        const got = inBox(b);
-        if (p.ctrl) { const l = HD.selection().filter(HD.groupable); got.forEach((r) => { if (!l.some((k) => HD.same(k, r))) l.push(r); }); HD.selectMany(l); } else HD.selectMany(got);
+        boxSelect((x, y) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1, p.ctrl);
       },
     };
   }
   function resizer(handle) {
     const q = HD.find(S.sel); if (!q) return null;
-    if (HD.HANDLES.includes(handle)) return rectResizer(q, handle);
+    if (HD.HANDLES.includes(handle) || handle === 'rot') return rectResizer(q, handle);
     const n = +handle, org = { x: q['x' + (3 - n)], y: q['y' + (3 - n)] }, ops = HD.openingsOf(HD.level(), q).map((z) => [z, z.pos]), ox = q['x' + n], oy = q['y' + n], g = HD.wallGeo(q);
     return (c) => {
       const s = snap(c, org, q); if (Math.hypot(s.x - org.x, s.y - org.y) < 100) return;
@@ -121,6 +153,48 @@
       if (n === 1) ops.forEach(([z, pos]) => { z.pos = R(pos - ((s.x - ox) * g.ux + (s.y - oy) * g.uy)); });
     };
   }
+
+  // ---------- G / R / S, like Blender: move, rotate, scale the selection with the mouse ----------
+  // X or Y locks the direction (G, S); typing a number gives an exact value (cm for G, degrees for R, a factor for S);
+  // click or Enter confirms, Esc or right-click cancels. Alt turns snapping off.
+  let modal = null, last = null;
+  const RECT = ['item', 'zone', 'cut'];
+  function modalStart(kind) {
+    if (drag || modal) return false;
+    const all = HD.selection();
+    const refs = kind === 'g' ? all.filter((r) => HD.groupable(r)) : kind === 'r' ? all.filter((r) => r.type === 'item') : all.filter((r) => RECT.includes(r.type));
+    if (!refs.length) { HD.toast(kind === 'g' ? 'Select something to move first.' : kind === 'r' ? 'Select an object (furniture, stairs…) to rotate.' : 'Select a floor, object or ramp to scale.'); return true; }
+    const qs = refs.map(HD.find), cs = qs.map((q, i) => (refs[i].type === 'wall' ? { x: (q.x1 + q.x2) / 2, y: (q.y1 + q.y2) / 2 } : RECT.includes(refs[i].type) ? { x: q.x + q.w / 2, y: q.y + q.d / 2 } : { x: q.x, y: q.y }));
+    const mid = { x: cs.reduce((a, c) => a + c.x, 0) / cs.length, y: cs.reduce((a, c) => a + c.y, 0) / cs.length };
+    const from = last ? { x: last.x, y: last.y } : { x: mid.x + 1000, y: mid.y };
+    HD.begin();
+    modal = { kind, refs, qs, mid, from, axis: null, typed: '', alt: false, orig: qs.map((q) => Object.assign({}, q)), move: kind === 'g' ? groupMover(refs, from.x, from.y) : null };
+    apply(); return true;
+  }
+  function apply() {
+    const m = modal, p = last || m.from, num = m.typed && m.typed !== '-' && m.typed !== '.' ? parseFloat(m.typed) : null, alt = !!(p.alt || num != null);
+    if (m.kind === 'g') {
+      let dx = p.x - m.from.x, dy = p.y - m.from.y;
+      if (num != null) { if (m.axis === 'y') { dx = 0; dy = num * 10; } else { dx = num * 10; dy = 0; } }
+      if (m.axis === 'x') dy = 0; if (m.axis === 'y') dx = 0;
+      m.move({ x: m.from.x + dx, y: m.from.y + dy, alt }); m.text = `Move ${HD.m(grid(dx, { alt }))} m, ${HD.m(grid(dy, { alt }))} m`;
+    } else if (m.kind === 'r') {
+      const a0 = Math.atan2(m.from.y - m.mid.y, m.from.x - m.mid.x), a1 = Math.atan2(p.y - m.mid.y, p.x - m.mid.x);
+      const d = num != null ? num : turn((a1 - a0) * 180 / Math.PI, { alt });
+      m.qs.forEach((q, i) => { q.rot = ((Math.round((m.orig[i].rot + d) * 10) / 10) % 360 + 360) % 360; }); m.text = `Rotate ${Math.round(d * 10) / 10}° (each around its own centre)`;
+    } else {
+      const r0 = Math.hypot(m.from.x - m.mid.x, m.from.y - m.mid.y) || 1, f = num != null ? num : Math.max(0.01, Math.round((Math.hypot(p.x - m.mid.x, p.y - m.mid.y) / r0) * 100) / 100);
+      m.qs.forEach((q, i) => {
+        const o = m.orig[i], cx = o.x + o.w / 2, cy = o.y + o.d / 2;
+        if (m.axis !== 'y') q.w = Math.max(50, R(o.w * f)); if (m.axis !== 'x') q.d = Math.max(50, R(o.d * f));
+        q.x = R(cx - q.w / 2); q.y = R(cy - q.d / 2);
+      });
+      m.text = `Scale × ${f}`;
+    }
+    HD.live(); HD.emit('modal');
+  }
+  function modalEnd(ok) { if (!modal) return; modal = null; if (ok) HD.commit(); else HD.cancel(); HD.emit('select'); HD.emit('modal'); }
+
   const setPreview = (v) => { if (v || HD.preview) { HD.preview = v; HD.emit('preview'); } };
   function placeOpening(p, win) {
     const L = HD.level(), near = p.hit && p.hit.type === 'wall' && p.hit.level === L.id ? { wall: HD.find(p.hit) } : HD.nearestWall(L, p.x, p.y, p.px * 25);
@@ -173,6 +247,21 @@
       else if (d.on) { HD.commit(); HD.emit('select'); } else if (d.click) d.click();
     },
     cancel() { if (drag && drag.on && !drag.box) HD.cancel(); if (HD.marquee) { HD.marquee = null; HD.emit('preview'); } drag = null; from = null; setPreview(null); },
+    // the pointer moved (any button state), from either view: G / R / S follow it
+    pointer(p) { last = p; if (modal) apply(); },
+    modal: () => (modal ? { kind: modal.kind, text: `${modal.text}${modal.axis ? ` · only ${modal.axis.toUpperCase()}` : ''}${modal.typed ? ` · typed ${modal.typed}` : ''}` } : null),
+    start: modalStart,
+    confirm: () => modalEnd(true),
+    abort: () => modalEnd(false),
+    key(k) { // keys while G / R / S runs; true = used
+      if (!modal) return false;
+      if (k === 'enter') modalEnd(true); else if (k === 'escape') modalEnd(false);
+      else if ((k === 'x' || k === 'y') && modal.kind !== 'r') { modal.axis = modal.axis === k ? null : k; apply(); }
+      else if (/^[0-9.]$/.test(k) || (k === '-' && !modal.typed)) { modal.typed += k; apply(); }
+      else if (k === 'backspace') { modal.typed = modal.typed.slice(0, -1); apply(); }
+      return true;
+    },
+    boxSelect,
     nudge(dx, dy) { // arrow keys: 50 mm
       if (!S.sel) return false;
       const fn = S.group.length > 1 ? groupMover(S.group, 0, 0) : mover(S.sel, 0, 0, 0, 1); if (!fn) return false;

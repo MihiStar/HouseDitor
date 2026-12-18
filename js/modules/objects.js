@@ -38,17 +38,17 @@
           if (dir === 'n' || dir === 's') { const t = q.d / n; g.box(q.x, dir === 's' ? q.y + i * t : q.y + q.d - (i + 1) * t, q.w, t, z0, z1); }
           else { const t = q.w / n; g.box(dir === 'e' ? q.x + i * t : q.x + q.w - (i + 1) * t, q.y, t, q.d, z0, z1); }
         }
-        c.add(g, 'concrete', ref);
+        g.spin(q.x + q.w / 2, q.y + q.d / 2, q.rot); c.add(g, 'concrete', ref);
         return;
       }
-      const turn = q.rot === 90 || q.rot === 270, w = turn ? q.d : q.w, d = turn ? q.w : q.d, x = q.x + (q.w - w) / 2, y = q.y + (q.d - d) / 2, roof = HD.state.house.roof;
+      const { x, y, w, d } = q, roof = HD.state.house.roof; // built upright, then turned around the centre
       let h = HD.ITEMS[q.kind][3] || L.h; // 0 in the table = full room height
       if (q.kind === 'chimney') h = c.last && roof && roof.on ? roof.ridgeZ + 800 - L.z : L.h + L.slab; // ends 0.80 m above the ridge
       if (q.kind === 'table') {
         g.box(x, y, w, d, L.z + h - 40, L.z + h);
         for (const a of [0, 1]) for (const b of [0, 1]) g.box(x + 60 + a * (w - 180), y + 60 + b * (d - 180), 60, 60, L.z, L.z + h - 40);
       } else g.box(x, y, w, d, L.z, L.z + h);
-      c.add(g, MAT[q.kind] || 'wood', ref);
+      g.spin(x + w / 2, y + d / 2, q.rot); c.add(g, MAT[q.kind] || 'wood', ref);
     });
   }
   function fields(ref, q, f) {
@@ -57,13 +57,15 @@
       f.select('Object', q.kind, kinds, (v) => { q.kind = v; });
     }
     f.rect(q);
+    f.num('Angle (°)', q.rot, (v) => { q.rot = ((v % 360) + 360) % 360; }, -3600, 3600, true);
+    f.button('Rotate 90°', () => { q.rot = (q.rot + 90) % 360; });
     if (q.kind === 'stairs') {
       f.select('Walking direction', q.dir, { n: 'Towards the back', s: 'Towards the street', e: 'To the right', w: 'To the left' }, (v) => { q.dir = v; });
       f.num('Start height, from this floor', q.z0, (v) => { q.z0 = v; }); f.num('End height, from this floor', q.z1, (v) => { q.z1 = v; });
       f.num('Steps', q.steps, (v) => { q.steps = Math.round(v); }, 1, 60, true);
       f.info('Each step', `${Math.round(Math.abs(q.z1 - q.z0) / q.steps)} mm high, ${Math.round((q.dir === 'n' || q.dir === 's' ? q.d : q.w) / q.steps)} mm deep`);
       f.text('Label', q.label || '', (v) => { if (v) q.label = v; else delete q.label; });
-    } else f.button('Rotate 90°', () => { q.rot = (q.rot + 90) % 360; });
+    }
   }
   HD.register({ id: 'objects', title: 'Stairs and furniture', draw2d, build3d, fields, types: ['item'], under: true });
 })(window.HD);

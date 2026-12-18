@@ -35,7 +35,8 @@
     </section>
     <section id="pane3d" aria-label="3D view">
       <div id="three"></div>
-      <div class="float bl" id="cams"><button data-cam="street">Street</button><button data-cam="back">Back</button><button data-cam="side">Side</button><button data-cam="top">Top</button></div>
+      <div class="float bl" id="cams"><button data-cam="street" title="Numpad 1">Street</button><button data-cam="back" title="Ctrl+Numpad 1">Back</button><button data-cam="side" title="Numpad 3">Side</button><button data-cam="top" title="Numpad 7">Top</button><button id="orthoBtn" title="Numpad 5: perspective / orthographic" aria-pressed="false">Ortho</button><button id="layers3dBtn" aria-expanded="false" aria-controls="layers3dPop">Layers</button></div>
+      <div id="layers3dPop" class="pop" hidden></div>
       <div class="float tl"><label class="chk" title="Like the Sims: the wall between each room and you is built low (X)"><input type="checkbox" id="xray"> Cut away front walls</label><label class="chk"><input type="checkbox" id="cut3d"> Only up to this level</label></div>
     </section>
     <div id="levels" role="tablist" aria-label="Levels"></div>

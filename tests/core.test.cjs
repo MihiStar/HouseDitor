@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 globalThis.window = globalThis;
 for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/roof.js', 'modules/terrain.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
-const HD = globalThis.HD;
+const HD = globalThis.HD; HD.toast = () => {};
 const sample = () => { const h = HD.empty(); h.levels[0].walls.push({ id: 'w1', x1: 0, y1: 0, x2: 5000, y2: 0, t: 300 }, { id: 'w2', x1: 5000, y1: 0, x2: 5000, y2: 4000, t: 300 }); h.levels[0].openings.push({ id: 'o1', wall: 'w1', type: 'window', pos: 2500, w: 1200, h: 1400, sill: 900 }); return HD.normalise(h); };
 
 test('share code survives a round trip, inside a link, and wrapped by a mail program', async () => {
@@ -95,4 +95,44 @@ test('cutaway: each room loses the wall between it and the camera, nothing else'
   assert.equal(cut(4000, -30000), 'N');
   assert.equal(cut(40000, 2000), 'E M'); // from the right: the outer wall of the right room, the middle wall of the left one
   assert.equal(cut(4000, 2000), ''); // from above
+});
+
+test('objects turn to any angle and resize along their own sides', () => {
+  HD.load(two()); HD.state.tool = 'select';
+  const ref = { type: 'item', id: 'i1', level: 'g' }, q = () => HD.find(ref); // table 900 x 1600 at (1000, 1000), centre (1450, 1800)
+  HD.select(ref);
+  drag(P(1450, 500, { handle: 'rot' }), P(2450, 1800)); // pointer to the right of the centre: 90°
+  assert.equal(q().rot, 90);
+  drag(P(0, 0, { handle: 'rot' }), P(2450, 1700, { alt: true })); // Alt: any angle
+  assert.ok(q().rot > 80 && q().rot < 90 && q().rot % 15 !== 0);
+  q().rot = 90; const c0 = HD.corners(q());
+  // turned 90°: its own "east" side now faces the street (+y); dragging it 400 mm further makes it 400 mm longer
+  drag(P(1450, 2250, { handle: 'e' }), P(1450, 2650));
+  assert.equal(q().w, 1300); assert.equal(q().d, 1600);
+  const c1 = HD.corners(q()); // the opposite side did not move
+  assert.ok(Math.abs(c1[0].x - c0[0].x) < 1 && Math.abs(c1[0].y - c0[0].y) < 1, JSON.stringify([c0[0], c1[0]]));
+  assert.equal(HD.normalise({ levels: [{ items: [{ kind: 'bed', rot: -30 }] }] }).levels[0].items[0].rot, 330);
+});
+
+test('G, R and S follow the pointer, lock to X or Y, take typed values, and Esc undoes', () => {
+  HD.load(two()); const L = () => HD.level('g'), item = () => L().items[0];
+  HD.select({ type: 'item', id: 'i1', level: 'g' });
+  HD.tool.pointer(P(0, 0)); HD.tool.start('g'); HD.tool.pointer(P(730, 410));
+  assert.deepEqual([item().x, item().y], [1750, 1400]); // 5 cm grid
+  HD.tool.key('y'); assert.deepEqual([item().x, item().y], [1000, 1400]);
+  HD.tool.key('1'); HD.tool.key('2'); HD.tool.key('5'); assert.deepEqual([item().x, item().y], [1000, 2250]); // typed 125 cm along Y
+  HD.tool.key('escape'); assert.deepEqual([item().x, item().y], [1000, 1000]); assert.equal(HD.tool.modal(), null);
+  HD.tool.start('r'); HD.tool.key('4'); HD.tool.key('5'); HD.tool.key('enter'); assert.equal(item().rot, 45);
+  HD.tool.start('s'); HD.tool.key('x'); HD.tool.key('2'); HD.tool.key('enter');
+  assert.deepEqual([item().w, item().d, item().x + item().w / 2], [1800, 1600, 1450]); // twice as wide, same centre
+  HD.undo(); assert.equal(item().w, 900); HD.undo(); assert.equal(item().rot, 0);
+  HD.select({ type: 'wall', id: 'w1', level: 'g' }); HD.tool.start('r'); assert.equal(HD.tool.modal(), null); // walls do not rotate
+});
+
+test('box selection works with any test, so the 3D view can use screen boxes', () => {
+  HD.load(two());
+  HD.tool.boxSelect((x, y) => x < 2600 && y < 3000, false); // left half
+  assert.deepEqual(HD.selection().map((r) => r.id).sort(), ['i1', 'o1', 'r1']);
+  HD.tool.boxSelect((x, y) => x > 2600, true); // add the right part
+  assert.deepEqual(HD.selection().map((r) => r.id).sort(), ['i1', 'o1', 'r1', 'w2', 'z1']);
 });

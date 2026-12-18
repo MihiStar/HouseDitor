@@ -54,7 +54,8 @@ input, select, textarea { background: var(--surface); border: 1px solid var(--li
 .pop h3 { margin: 0; font-size: 13px; } .pop p { margin: 0; font-size: 12px; color: var(--muted); }
 .lay { display: grid; grid-template-columns: 1fr 90px 38px; align-items: center; gap: 8px; font-size: 13px; } .lay label { display: flex; gap: 6px; align-items: center; min-width: 0; } .lay output { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: right; } .lay input[type=range] { width: 90px; padding: 0; }
 .marquee { fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
-.overlay { pointer-events: none; } .overlay .floor { fill: none; }
+.marquee3d { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); pointer-events: none; z-index: 3; }
+.overlay { pointer-events: none; } .stem { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; } .handle.rot { cursor: alias; fill: var(--accent); } .overlay .floor { fill: none; }
 .handle[data-h=n], .handle[data-h=s] { cursor: ns-resize; } .handle[data-h=e], .handle[data-h=w] { cursor: ew-resize; } .handle[data-h=nw], .handle[data-h=se] { cursor: nwse-resize; } .handle[data-h=ne], .handle[data-h=sw] { cursor: nesw-resize; }
 .float { position: absolute; display: flex; gap: 4px; } .float.bl { left: 10px; bottom: 10px; } .float.tl { right: 10px; bottom: 10px; flex-direction: column; align-items: flex-end; }
 .float button, .float .chk { font-size: 12.5px; padding: 5px 9px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); }
