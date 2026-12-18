@@ -193,6 +193,8 @@
   $('undo').onclick = HD.undo; $('redo').onclick = HD.redo; $('library').onclick = library; $('share').onclick = share;
   $('zin').onclick = () => HD.plan.zoomBy(0.8); $('zout').onclick = () => HD.plan.zoomBy(1.25); $('zfit').onclick = HD.plan.fit;
   $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
+  const xray = (on) => { HD.xray = on; $('xray').checked = on; HD.emit('layers'); };
+  $('xray').onchange = (e) => xray(e.target.checked);
   $('houseName').onchange = (e) => { const v = e.target.value.trim() || 'House'; HD.edit((q) => { q.name = v; }); };
   window.addEventListener('keydown', (e) => {
     if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -202,7 +204,7 @@
       else if (k === 'c' && !String(getSelection())) { e.preventDefault(); doCopy(); } else if (k === 'x') { e.preventDefault(); doCut(); } else if (k === 'v') { e.preventDefault(); doPaste(); }
       return;
     }
-    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
+    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
   });
 
   let saveT = 0;

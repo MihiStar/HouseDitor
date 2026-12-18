@@ -3,6 +3,61 @@
   'use strict';
   const { esc } = HD;
 
+  // ---------- cutaway ("x-ray"), like in the Sims: for every room, the wall between it and the camera is built low ----------
+  // On a 5 cm grid: walls are drawn in (low walls such as railings are not, they hide nothing), everything that cannot be
+  // reached from the outside is inside the house. From points inside, a line goes towards the camera; the first wall it
+  // meets is that room's front wall.
+  HD.XRAY_H = 800; // height of a cut-away wall above its floor
+  const xgrid = {};
+  function xrayGrid(L) {
+    const walls = L.walls.filter((w) => !(w.h && w.h < 1500)), key = JSON.stringify(walls.map((w) => [w.id, w.x1, w.y1, w.x2, w.y2, w.t]));
+    if (xgrid[L.id] && xgrid[L.id].key === key) return xgrid[L.id];
+    const G = 50, out = { key, G, walls, nx: 0, ny: 0 };
+    if (walls.length) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      walls.forEach((w) => { x0 = Math.min(x0, w.x1, w.x2); y0 = Math.min(y0, w.y1, w.y2); x1 = Math.max(x1, w.x1, w.x2); y1 = Math.max(y1, w.y1, w.y2); });
+      const X0 = x0 - 1000, Y0 = y0 - 1000, nx = Math.min(1500, Math.ceil((x1 - x0 + 2000) / G)), ny = Math.min(1500, Math.ceil((y1 - y0 + 2000) / G));
+      const wid = new Int32Array(nx * ny), state = new Uint8Array(nx * ny); // wid: wall index + 1; state 1 = outside
+      walls.forEach((w, k) => {
+        const g = HD.wallGeo(w), e = Math.max(w.t / 2, G * 0.75);
+        const i0 = Math.max(0, Math.floor((Math.min(w.x1, w.x2) - e - X0) / G)), i1 = Math.min(nx - 1, Math.ceil((Math.max(w.x1, w.x2) + e - X0) / G));
+        const j0 = Math.max(0, Math.floor((Math.min(w.y1, w.y2) - e - Y0) / G)), j1 = Math.min(ny - 1, Math.ceil((Math.max(w.y1, w.y2) + e - Y0) / G));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = X0 + (i + 0.5) * G - w.x1, y = Y0 + (j + 0.5) * G - w.y1, u = x * g.ux + y * g.uy, v = x * g.nx + y * g.ny;
+          if (Math.abs(v) < e && u > -e && u < g.len + e) wid[j * nx + i] = k + 1;
+        }
+      });
+      const st = [];
+      for (let i = 0; i < nx; i++) st.push(i, (ny - 1) * nx + i);
+      for (let j = 0; j < ny; j++) st.push(j * nx, j * nx + nx - 1);
+      while (st.length) {
+        const k = st.pop(); if (state[k] || wid[k]) continue; state[k] = 1;
+        const a = k % nx, c = (k - a) / nx;
+        if (a > 0) st.push(k - 1); if (a < nx - 1) st.push(k + 1); if (c > 0) st.push(k - nx); if (c < ny - 1) st.push(k + nx);
+      }
+      Object.assign(out, { X0, Y0, nx, ny, wid, state, x0, y0, x1, y1 });
+    }
+    return (xgrid[L.id] = out);
+  }
+  // ids of the walls to cut on level L when the camera stands at plan point C (mm)
+  HD.frontWalls = (L, C) => {
+    const f = xrayGrid(L), hit = new Set();
+    if (!f.nx || !C || (C.x > f.x0 && C.x < f.x1 && C.y > f.y0 && C.y < f.y1)) return hit; // seen from above: nothing to cut
+    const { G, X0, Y0, nx, ny, wid, state } = f;
+    for (let j = 1; j < ny; j += 3) for (let i = 1; i < nx; i += 3) {
+      const k = j * nx + i; if (wid[k] || state[k]) continue; // only from inside the house
+      let x = X0 + (i + 0.5) * G, y = Y0 + (j + 0.5) * G;
+      const dx = C.x - x, dy = C.y - y, len = Math.hypot(dx, dy), sx = (dx / len) * G / 2, sy = (dy / len) * G / 2;
+      for (let n = 0; n < 4 * (nx + ny); n++) {
+        x += sx; y += sy;
+        const a = Math.floor((x - X0) / G), b = Math.floor((y - Y0) / G);
+        if (a < 0 || b < 0 || a >= nx || b >= ny) break;
+        const q = wid[b * nx + a]; if (q) { hit.add(f.walls[q - 1].id); break; }
+      }
+    }
+    return hit;
+  };
+
   // top of a wall at plan point (x, y), as an absolute height
   const wallTop = (L, w, x, y) => {
     const roof = HD.roofUnder ? HD.roofUnder(x, y) : Infinity;
@@ -72,10 +127,10 @@
   }
 
   function build3d(c) {
-    const { L } = c;
+    const { L } = c, front = c.xray ? HD.frontWalls(L, c.xray) : null;
     L.walls.forEach((w) => {
-      const g = HD.wallGeo(w), u0 = -cornerExt(L, w, 1), u1 = g.len + cornerExt(L, w, 2), geo = c.solid();
-      const top = (u) => wallTop(L, w, w.x1 + g.ux * u, w.y1 + g.uy * u);
+      const g = HD.wallGeo(w), u0 = -cornerExt(L, w, 1), u1 = g.len + cornerExt(L, w, 2), geo = c.solid(), low = front && front.has(w.id);
+      const top = (u) => { const t = wallTop(L, w, w.x1 + g.ux * u, w.y1 + g.uy * u); return low ? Math.min(t, L.z + HD.XRAY_H) : t; };
       const ops = HD.openingsOf(L, w), cuts = [u0, u1];
       ops.forEach((p) => cuts.push(p.pos - p.w / 2, p.pos + p.w / 2));
       if (HD.roofUnder && !w.h) {

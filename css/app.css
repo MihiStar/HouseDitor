@@ -56,7 +56,7 @@ input, select, textarea { background: var(--surface); border: 1px solid var(--li
 .marquee { fill: var(--accent); fill-opacity: .08; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .overlay { pointer-events: none; } .overlay .floor { fill: none; }
 .handle[data-h=n], .handle[data-h=s] { cursor: ns-resize; } .handle[data-h=e], .handle[data-h=w] { cursor: ew-resize; } .handle[data-h=nw], .handle[data-h=se] { cursor: nwse-resize; } .handle[data-h=ne], .handle[data-h=sw] { cursor: nesw-resize; }
-.float { position: absolute; display: flex; gap: 4px; } .float.bl { left: 10px; bottom: 10px; } .float.tl { right: 10px; bottom: 10px; }
+.float { position: absolute; display: flex; gap: 4px; } .float.bl { left: 10px; bottom: 10px; } .float.tl { right: 10px; bottom: 10px; flex-direction: column; align-items: flex-end; }
 .float button, .float .chk { font-size: 12.5px; padding: 5px 9px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); }
 .chk { display: flex; align-items: center; gap: 7px; cursor: pointer; } .chk input { margin: 0; accent-color: var(--accent); }
 #levels { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }

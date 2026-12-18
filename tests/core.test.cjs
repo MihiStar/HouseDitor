@@ -83,3 +83,16 @@ test('copy, paste on the same and another level, cut', () => {
   assert.equal(HD.level('g').items.length, 1); HD.undo(); assert.equal(HD.level('g').items.length, 2);
   HD.select({ type: 'opening', id: 'o1', level: 'g' }); assert.equal(HD.copy(), 0); // a window alone is not copied
 });
+
+test('cutaway: each room loses the wall between it and the camera, nothing else', () => {
+  // two rooms side by side: x 0..8000, y 0..4000, split at x 4000; a low railing in front does not count
+  const L = HD.normalise({ levels: [{ id: 'g', walls: [
+    { id: 'N', x1: 0, y1: 0, x2: 8000, y2: 0, t: 300 }, { id: 'S', x1: 0, y1: 4000, x2: 8000, y2: 4000, t: 300 },
+    { id: 'W', x1: 0, y1: 0, x2: 0, y2: 4000, t: 300 }, { id: 'E', x1: 8000, y1: 0, x2: 8000, y2: 4000, t: 300 },
+    { id: 'M', x1: 4000, y1: 0, x2: 4000, y2: 4000, t: 120 }, { id: 'R', x1: 0, y1: 5000, x2: 8000, y2: 5000, t: 50, h: 1000 }] }] }).levels[0];
+  const cut = (x, y) => [...HD.frontWalls(L, { x, y })].sort().join(' ');
+  assert.equal(cut(4000, 30000), 'S'); // from the street: only the front wall
+  assert.equal(cut(4000, -30000), 'N');
+  assert.equal(cut(40000, 2000), 'E M'); // from the right: the outer wall of the right room, the middle wall of the left one
+  assert.equal(cut(4000, 2000), ''); // from above
+});

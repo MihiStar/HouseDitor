@@ -62,13 +62,21 @@
       mesh.position.set(x * K, z * K, y * K); mesh.userData = { ref }; group.add(mesh);
     };
     const mods = HD.active().filter((m) => m.build3d);
-    lv.forEach((L, i) => { if (!cut || i <= idx) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, last: !cut && i === lv.length - 1, solid, add, ball })); });
+    const xray = HD.xray ? eye() : null;
+    lv.forEach((L, i) => { if (!cut || i <= idx) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, solid, add, ball })); });
     mods.filter((m) => m.global).forEach((m) => m.build3d({ L: null, cut, solid, add, ball }));
     const p = HD.preview;
     if (p && Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 10) { const w = { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, t: p.t || 100 }, g = HD.wallGeo(w), z = HD.level().z, s = solid(); s.prism(w, g, 0, g.len, z, z + 300, z + 300); add(s, 'dotOn', null); }
     scene.add(group);
   }
-  const draw = () => { raf = 0; if (!el.clientWidth) return; if (stale) { stale = false; build(); } ren.render(scene, cam); };
+  const eye = () => ({ x: cam.position.x / K, y: cam.position.z / K }); // camera as a plan point (mm)
+  let xkey = '';
+  const xrayKey = () => (HD.xray && HD.frontWalls ? S.house.levels.map((L) => [...HD.frontWalls(L, eye())].join(',')).join('|') : '');
+  const draw = () => {
+    raf = 0; if (!el.clientWidth) return;
+    const k = xrayKey(); if (k !== xkey) { xkey = k; stale = true; } // turning the view changes which walls are in front
+    if (stale) { stale = false; build(); } ren.render(scene, cam);
+  };
   const queue = (rebuild) => { if (rebuild) stale = true; if (!raf) raf = requestAnimationFrame(draw); };
   const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; ren.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); if (!framed) { framed = true; look('street'); } queue(); };
   const look = (where) => {
