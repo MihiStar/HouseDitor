@@ -48,6 +48,15 @@
       else if (S.sel.type === 'wall') c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r}" class="handle" data-h="${hd.h}"/>`);
       else { const q = HD.find(S.sel); c.top.push(`<rect x="${hd.x - r}" y="${hd.y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd.h}"${q.rot ? ` transform="rotate(${q.rot} ${hd.x} ${hd.y})"` : ''}/>`); }
     });
+    const pp = HD.previewPoly; // outdoor floor being drawn: outline, closing edge and its area so far
+    if (pp && pp.pts.length) {
+      const d = pp.pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(''), f = pp.pts[0];
+      c.top.push(`<path d="${d}" class="preview-poly"/>`);
+      if (pp.pts.length > 2) { const a = Math.abs(HD.polyArea(pp.pts)) / 1e6, m = pp.pts.reduce((s, p) => ({ x: s.x + p.x / pp.pts.length, y: s.y + p.y / pp.pts.length }), { x: 0, y: 0 }); c.top.push(`<path d="M${pp.pts[pp.pts.length - 1].x} ${pp.pts[pp.pts.length - 1].y}L${f.x} ${f.y}" class="preview-poly close"/><text x="${m.x}" y="${m.y}" class="t-prev" style="font-size:${k * 14}px">${a.toFixed(1)} m²</text>`); }
+      const l = pp.pts.length > 1 ? pp.pts[pp.pts.length - 2] : null, e = pp.pts[pp.pts.length - 1];
+      if (l) c.top.push(`<text x="${(l.x + e.x) / 2}" y="${(l.y + e.y) / 2 - k * 12}" class="t-prev" style="font-size:${k * 13}px">${HD.m(Math.hypot(e.x - l.x, e.y - l.y))} m</text>`);
+      c.top.push(`<circle cx="${f.x}" cy="${f.y}" r="${k * 7}" class="handle"/>`);
+    }
     const mq = HD.marquee;
     if (mq) c.top.push(`<rect x="${mq.x0}" y="${mq.y0}" width="${mq.x1 - mq.x0}" height="${mq.y1 - mq.y0}" class="marquee"/>`);
     const p = HD.preview;

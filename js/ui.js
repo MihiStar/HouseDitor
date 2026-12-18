@@ -8,10 +8,10 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
-    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
+    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
     zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
   };
   function tools() {
@@ -43,6 +43,11 @@
       check(label, v, set) { const i = h('input', { type: 'checkbox', checked: !!v }); i.onchange = () => run(() => set(i.checked)); box.append(h('label', { className: 'chk' }, i, label)); },
       info(label, t) { if (label && t.length < 30) box.append(h('div', { className: 'f' }, h('span', {}, label), h('output', {}, t))); else box.append(h('p', { className: 'info' }, t)); },
       button(label, fn) { let b = box.lastElementChild; if (!b || !b.classList.contains('btns')) { b = h('div', { className: 'btns' }); box.append(b); } b.append(h('button', { onclick: () => run(fn) }, label)); },
+      // a small table; click(i) makes rows clickable
+      table(head, rows, click) {
+        const t = h('table', { className: 'calc' }, h('thead', {}, h('tr', {}, ...head.map((x) => h('th', {}, x)))), h('tbody', {}, ...rows.map((r, i) => h('tr', click ? { className: 'link', onclick: () => click(i), title: 'Select it' } : r[0] === 'All' ? { className: 'sum' } : {}, ...r.map((x) => h('td', {}, x))))));
+        box.append(t);
+      },
       rect(q) { f.num('Left', q.x, (v) => { q.x = v; }); f.num('Top', q.y, (v) => { q.y = v; }); f.num('Width', q.w, (v) => { q.w = v; }, 50); f.num('Depth', q.d, (v) => { q.d = v; }, 50); },
     };
     return f;
@@ -86,6 +91,7 @@
     box.append(h('h2', {}, 'Show'));
     const layer = (id, title) => { const i = h('input', { type: 'checkbox', checked: id === 'ghost' ? !!HD.layers.ghost : HD.layers[id] !== false }); i.onchange = () => { HD.layers[id] = i.checked; HD.emit('layers'); }; box.append(h('label', { className: 'chk' }, i, title)); };
     HD.modules.filter((m) => !m.fixed).forEach((m) => layer(m.id, m.title)); layer('dims', 'Dimensions');
+    HD.modules.filter((m) => m.housePanel && HD.layers[m.id] !== false).forEach((m) => { box.append(h('h2', {}, m.title)); m.housePanel(form(box)); });
     ['roof', 'terrain'].forEach((t) => { const ref = { type: t, id: t }, q = HD.find(ref), m = owner(ref); if (!q) return; box.append(h('h2', {}, NAMES[t])); const n = noteBox(q); if (n) box.append(n); m.fields(ref, q, form(box, ref)); });
     const t = S.house.terrain; if (t) t.cuts.forEach((c) => box.append(h('button', { className: 'row', onclick: () => { HD.select({ type: 'cut', id: c.id }); show('edit'); } }, c.name, h('small', {}, `${HD.z(c.z0)} to ${HD.z(c.z1)}`))));
     box.append(h('h2', {}, 'Levels')); const f = form(box), lv = S.house.levels;
@@ -225,6 +231,7 @@
     if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(), arrows = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
     if (HD.tool.modal()) { if (HD.tool.key(k)) e.preventDefault(); return; } // G / R / S running: X / Y / numbers / Enter / Esc
+    if (HD.tool.polyKey(k)) { e.preventDefault(); return; } // drawing an outdoor floor
     // Blender's numpad views (top-row digits work too, for laptops); Home and . also fit the 2D plan when 3D is hidden
     if (/^(Numpad\d|Digit\d|NumpadDecimal|Period|Home)$/.test(e.code) && !e.altKey && !e.shiftKey) {
       if (HD.view3d.shown() && HD.view3d.key(e.code, e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }

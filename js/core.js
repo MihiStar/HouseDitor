@@ -94,6 +94,30 @@ window.HD = { modules: [], builtins: [], locked: [] };
     return out;
   };
 
+  // ---------- polygons (outdoor floors) ----------
+  HD.polyArea = (pts) => { let a = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; }); return a / 2; }; // signed, mm2
+  HD.inPoly = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+  // ear clipping: triangles as index triples; works for any simple outline (no crossing edges)
+  HD.triangulate = (pts) => {
+    const n = pts.length; if (n < 3) return [];
+    const idx = [...Array(n).keys()], s = Math.sign(HD.polyArea(pts)) || 1, out = [];
+    const cross = (a, b, c) => ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * s;
+    const inTri = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+    let guard = 0;
+    while (idx.length > 3 && guard++ < 10000) {
+      let cut = false;
+      for (let i = 0; i < idx.length; i++) {
+        const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length], a = pts[ia], b = pts[ib], c = pts[ic];
+        if (cross(a, b, c) <= 0) continue;
+        if (idx.some((k) => k !== ia && k !== ib && k !== ic && inTri(pts[k], a, b, c))) continue;
+        out.push([ia, ib, ic]); idx.splice(i, 1); cut = true; break;
+      }
+      if (!cut) break; // crossing edges: give up on the rest
+    }
+    if (idx.length === 3) out.push(idx.slice());
+    return out;
+  };
+
   // ---------- model: check and clean anything that comes from outside (codes, files, storage) ----------
   const num = (v, d, lo, hi) => { v = Number(v); return Number.isFinite(v) ? HD.clamp(Math.round(v), lo == null ? -1e6 : lo, hi == null ? 1e6 : hi) : d; };
   const str = (v, d, max) => (typeof v === 'string' ? v.slice(0, max || 120) : d);

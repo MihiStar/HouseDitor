@@ -152,7 +152,7 @@ test('objects have their own height: handle in 3D, S then Z, and the usual heigh
 });
 
 // fake 3D context: counts what a module builds, so building can be checked without a browser
-const build = (L, id) => { const got = []; const solid = () => { const v = []; return { v, box(...a) { v.push(...a); }, prism(...a) { v.push(1); }, sheet() { v.push(1); }, spin() {} }; }; HD.modules.find((m) => m.id === id).build3d({ L, solid, add: (g, mat, ref) => got.push([mat, ref && ref.type, g.v.length]) }); return got; };
+const build = (L, id) => { const got = []; const solid = () => { const v = []; return { v, box(...a) { v.push(...a); }, prism(...a) { v.push(1); }, sheet() { v.push(1); }, poly(pts) { v.push(...pts); }, spin() {} }; }; HD.modules.find((m) => m.id === id).build3d({ L, solid, add: (g, mat, ref) => got.push([mat, ref && ref.type, g.v.length]) }); return got; };
 
 test('panorama: drag along a wall, windows there go, doors become terrace doors; a door placed on it is a terrace door', () => {
   HD.load(two()); const L = HD.level('g'); HD.state.tool = 'panorama';
@@ -192,4 +192,44 @@ test('the ground can be extended and keeps its slope', () => {
   HD.load(h); assert.ok(HD.extendGround(1)); const t = HD.state.house.terrain;
   assert.deepEqual([t.x0, t.y0, t.nx, t.ny], [-3000, -3000, 5, 5]);
   assert.equal(HD.groundAt(3000, -3000), 300); assert.equal(HD.groundAt(3000, 9000), -900); assert.equal(HD.groundAt(-3000, 3000), -300);
+});
+
+test('outdoor floor: drawn corner by corner, any outline, area and side lengths, corners move, totals and estimate', () => {
+  const h = two(); h.terrain = { x0: -9000, y0: -9000, step: 3000, nx: 8, ny: 8, z: Array(64).fill(-1000), cuts: [] };
+  HD.load(h); HD.state.tool = 'outfloor'; const L = HD.level('g');
+  // an L shape behind the house: 6 corners, 4 x 3 m minus a 2 x 1.5 m notch = 9 m2
+  [[0, -4000], [4000, -4000], [4000, -1000], [2000, -1000], [2000, -2500], [0, -2500]].forEach(([x, y]) => HD.tool.down(P(x, y, { px: 10, shift: true })));
+  assert.ok(HD.previewPoly && HD.previewPoly.pts.length === 6);
+  HD.tool.down(P(5, -3995, { px: 10 })); // click on the first corner: done
+  const q = L.outdoor[0]; assert.equal(q.kind, 'floor'); assert.equal(q.pts.length, 6);
+  assert.equal(HD.outArea(q).toFixed(2), '9.00'); assert.deepEqual(HD.outPoly(q).map((p) => [p.x, p.y])[3], [2000, -1000]);
+  assert.equal(HD.outBase(L, q), -850); // ground -1.00 + 15 cm
+  assert.equal(HD.triangulate(HD.outLocal(q)).length, 4);
+  // drag the notch corner: area grows
+  HD.select({ type: 'out', id: q.id, level: 'g' }); HD.state.tool = 'select';
+  drag(P(2000, -2500, { handle: 'p4' }), P(2000, -2000)); assert.equal(HD.outArea(q).toFixed(2), '9.50');
+  // turned 90°: same area, corners still in their places relative to each other
+  q.rot = 90; assert.equal(HD.outArea(q).toFixed(2), '9.50');
+  // a raised wooden one: posts, railing, estimate with waste
+  q.rot = 0; q.mat = 'wood'; q.rail = true; q.z = 1200;
+  HD.state.house.calc = { waste: 10 };
+  const c = HD.outdoorCalc(HD.state.house);
+  assert.equal(c.rows.length, 1); assert.equal(c.tot.wood.area.toFixed(2), '9.50'); assert.ok(c.tot.wood.posts >= 6); assert.ok(Math.abs(c.tot.wood.rail - (4 + 3 + 2 + 1 + Math.hypot(2000, 500) / 1000 + 1.5)) < 0.05);
+  assert.deepEqual(c.est.find((e) => e[0].startsWith('Deck boards')), ['Deck boards (14.5 cm)', Math.ceil(9.5 / 0.15 * 1.1), 'm']);
+  const got = build(L, 'outdoor'); assert.ok(got.some(([m]) => m === 'wood') && got.some(([m]) => m === 'rail'));
+  assert.equal(HD.normalise(Object.assign(JSON.parse(JSON.stringify(HD.state.house)), { calc: { waste: 15 } })).calc.waste, 15);
+  // Backspace and Enter while drawing
+  HD.state.tool = 'outfloor'; [[6000, 0], [8000, 0], [8000, 2000], [7000, 2500]].forEach(([x, y]) => HD.tool.down(P(x, y, { px: 10, shift: true })));
+  assert.ok(HD.tool.polyKey('backspace')); assert.equal(HD.previewPoly.pts.length, 3); assert.ok(HD.tool.polyKey('enter'));
+  assert.equal(HD.outArea(L.outdoor[1]).toFixed(2), '2.00');
+});
+
+test('stone floors on a slope get a solid base, not posts', () => {
+  const h = two(); h.terrain = { x0: -9000, y0: -9000, step: 3000, nx: 8, ny: 8, z: Array.from({ length: 64 }, (_, k) => -Math.floor(k / 8) * 300), cuts: [] };
+  h.levels[0].outdoor = [{ id: 's1', kind: 'floor', x: 0, y: -6000, w: 4000, d: 3000, mat: 'stone' }];
+  HD.load(h); const L = HD.level('g'), q = L.outdoor[0];
+  assert.equal(HD.outPosts(L, q).length, 0);
+  const f = HD.outFill(L, q); assert.ok(f && f.z1 === HD.outBase(L, q) - 150 && f.m3 > 0);
+  const c = HD.outdoorCalc(HD.state.house); assert.ok(c.est.some((e) => e[0].startsWith('Base under')));
+  assert.ok(build(L, 'outdoor').some(([m]) => m === 'concrete'));
 });

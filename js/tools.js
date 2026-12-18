@@ -71,6 +71,10 @@
     const q = HD.find(S.sel); if (!q || S.group.length > 1) return [];
     if (S.sel.type === 'wall') return [1, 2].map((n) => ({ h: String(n), x: q['x' + n], y: q['y' + n] }));
     if (!['item', 'zone', 'cut', 'out'].includes(S.sel.type)) return [];
+    if (S.sel.type === 'out' && q.kind === 'floor') { // its own corners, plus the turn handle
+      const f = HD.frame(q), top = { x: f.cx + f.vx * (-q.d / 2 - off), y: f.cy + f.vy * (-q.d / 2 - off) };
+      return HD.outPoly(q).map((p, i) => ({ h: 'p' + i, x: p.x, y: p.y })).concat([{ h: 'rot', x: top.x, y: top.y, stem: { x: f.cx + f.vx * -q.d / 2, y: f.cy + f.vy * -q.d / 2 } }]);
+    }
     const f = HD.frame(q), at = (a, b, extra) => ({ x: f.cx + (f.ux * a * q.w + f.vx * (b * q.d + (extra || 0))) / 2, y: f.cy + (f.uy * a * q.w + f.vy * (b * q.d + (extra || 0))) / 2 });
     const out = HD.HANDLES.map((h) => Object.assign({ h }, at(...LOCAL[h])));
     if (S.sel.type === 'item' || S.sel.type === 'out') out.push(Object.assign({ h: 'rot', stem: at(0, -1) }, at(0, -1, -2 * off)));
@@ -151,6 +155,10 @@
       const L = HD.level(S.sel.level), h0 = HD.itemH(q, L), sy0 = p.sy, k = p.px;
       return (c) => { q.h = Math.max(20, HD.round(h0 + (sy0 - c.sy) * k, c.alt ? 10 : 50)); };
     }
+    if (/^p\d+$/.test(handle)) { // a corner of an outdoor floor: snaps like wall ends, the rest of the outline stays
+      const i = +handle.slice(1), world = HD.outPoly(q);
+      return (c) => { const s = snap(c); const w = world.slice(); w[i] = { x: s.x, y: s.y }; HD.setPoly(q, w); };
+    }
     if (HD.HANDLES.includes(handle) || handle === 'rot') return rectResizer(q, handle);
     const n = +handle, org = { x: q['x' + (3 - n)], y: q['y' + (3 - n)] }, ops = HD.openingsOf(HD.level(), q).map((z) => [z, z.pos]), ox = q['x' + n], oy = q['y' + n], g = HD.wallGeo(q);
     return (c) => {
@@ -158,6 +166,17 @@
       q['x' + n] = s.x; q['y' + n] = s.y;
       if (n === 1) ops.forEach(([z, pos]) => { z.pos = R(pos - ((s.x - ox) * g.ux + (s.y - oy) * g.uy)); });
     };
+  }
+
+  // ---------- drawing an outdoor floor ----------
+  let poly = null;
+  function polyPreview(cur) { HD.previewPoly = poly ? { pts: poly.concat(cur ? [cur] : []) } : null; HD.emit('preview'); }
+  function finishPoly() {
+    const pts = poly; poly = null; HD.previewPoly = null; HD.emit('preview');
+    if (!pts || pts.length < 3 || Math.abs(HD.polyArea(pts)) < 1e5) { HD.toast('Too small: an outdoor floor needs at least 3 corners and 0.1 m².'); return; }
+    if (!HD.triangulate(pts).length || HD.triangulate(pts).length < pts.length - 2) HD.toast('The edges cross each other; the floor may look wrong in 3D.');
+    const L = HD.level(), q = HD.normOutdoor([{ id: HD.uid('u'), kind: 'floor', x: 0, y: 0, w: 1000, d: 1000, mat: 'stone' }])[0];
+    HD.setPoly(q, pts); HD.edit(() => L.outdoor.push(q)); HD.setTool('select'); HD.select({ type: 'out', id: q.id, level: L.id });
   }
 
   // ---------- G / R / S, like Blender: move, rotate, scale the selection with the mouse ----------
@@ -254,6 +273,13 @@
         } });
       }
       if (t === 'room') { const id = HD.uid('r'); HD.edit(() => L.rooms.push({ id, name: 'Room', x: R(p.x), y: R(p.y), area: null })); HD.setTool('select'); HD.select({ type: 'room', id, level: L.id }); return true; }
+      if (t === 'outfloor') { // click corner by corner; click the first one again, double-click or Enter to finish
+        const first = poly && poly[0], lastP = poly && poly[poly.length - 1];
+        if (poly && poly.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < p.px * 14) { finishPoly(); return true; }
+        const s = snap(p, lastP);
+        if (lastP && Math.hypot(s.x - lastP.x, s.y - lastP.y) < 20) { if (poly.length >= 3) finishPoly(); return true; } // double-click
+        poly = (poly || []).concat([s]); polyPreview(null); return true;
+      }
       if (t === 'outdoor') { // centred on the click
         const k = S.toolArg, d = HD.OUTDOOR[k], id = HD.uid('u'), q = { id, kind: k, x: HD.round(p.x - d[1] / 2, 50), y: HD.round(p.y - d[2] / 2, 50), w: d[1], d: d[2], rot: 0 };
         HD.edit(() => L.outdoor.push(HD.normOutdoor([q])[0])); HD.setTool('select'); HD.select({ type: 'out', id, level: L.id }); return true;
@@ -270,6 +296,7 @@
         if (!drag.on) { if (Math.hypot(p.sx - drag.sx, p.sy - drag.sy) < 4) return; drag.on = true; if (!drag.box) HD.begin(); }
         drag.fn(p); if (!drag.box) HD.live();
       } else if (S.tool === 'wall' && from) { const s = snap(p, from); setPreview({ x1: from.x, y1: from.y, x2: s.x, y2: s.y, t: 100 }); }
+      else if (S.tool === 'outfloor' && poly) polyPreview(snap(p, poly[poly.length - 1]));
     },
     up() {
       if (!drag) return;
@@ -277,7 +304,7 @@
       if (d.box) d.end(d.on);
       else if (d.on) { HD.commit(); HD.emit('select'); } else if (d.click) d.click();
     },
-    cancel() { if (drag && drag.on && !drag.box) HD.cancel(); if (HD.marquee) { HD.marquee = null; HD.emit('preview'); } drag = null; from = null; setPreview(null); },
+    cancel() { poly = null; HD.previewPoly = null; if (drag && drag.on && !drag.box) HD.cancel(); if (HD.marquee) { HD.marquee = null; HD.emit('preview'); } drag = null; from = null; setPreview(null); },
     // the pointer moved (any button state), from either view: G / R / S follow it
     pointer(p) { last = p; if (modal) apply(); },
     modal: () => (modal ? { kind: modal.kind, text: `${modal.text}${modal.axis ? ` · only ${modal.axis.toUpperCase()}` : ''}${modal.typed ? ` · typed ${modal.typed}` : ''}` } : null),
@@ -293,12 +320,18 @@
       return true;
     },
     boxSelect,
+    polyKey(k) { // while drawing an outdoor floor: Enter finishes, Backspace takes the last corner back
+      if (S.tool !== 'outfloor' || !poly) return false;
+      if (k === 'enter') { if (poly.length >= 3) finishPoly(); return true; }
+      if (k === 'backspace') { poly = poly.slice(0, -1); if (!poly.length) poly = null; polyPreview(null); return true; }
+      return false;
+    },
     nudge(dx, dy) { // arrow keys: 50 mm
       if (!S.sel) return false;
       const fn = S.group.length > 1 ? groupMover(S.group, 0, 0) : mover(S.sel, 0, 0, 0, 1); if (!fn) return false;
       HD.edit(() => fn({ x: dx * 50, y: dy * 50, sy: dy * 50, alt: true })); HD.emit('select'); return true;
     },
   };
-  HD.on('tool', () => { from = null; setPreview(null); });
+  HD.on('tool', () => { from = null; setPreview(null); poly = null; if (HD.previewPoly) { HD.previewPoly = null; HD.emit('preview'); } });
   HD.on('level', () => { from = null; setPreview(null); });
 })(window.HD);

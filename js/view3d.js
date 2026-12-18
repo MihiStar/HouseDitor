@@ -17,6 +17,13 @@
         const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), X = cx * K, Y = cy * K;
         for (let i = 0; i < v.length; i += 3) { const dx = v[i] - X, dy = v[i + 2] - Y; v[i] = X + dx * c - dy * s; v[i + 2] = Y + dx * s + dy * c; }
       },
+      // a flat slab with any outline (plan points), from z0 to z1
+      poly(pts, z0, z1) {
+        const tri = HD.triangulate(pts); if (!tri.length) return;
+        const P = (p, z) => [p.x, p.y, z], t3 = (a, b, c, z, flip) => { for (const p of flip ? [a, c, b] : [a, b, c]) v.push(p.x * K, z * K, p.y * K); };
+        tri.forEach(([a, b, c]) => { t3(pts[a], pts[b], pts[c], z1, false); t3(pts[a], pts[b], pts[c], z0, true); });
+        pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; quad(P(p, z0), P(q, z0), P(q, z1), P(p, z1)); });
+      },
       box(x, y, w, d, z0, z1) { const c = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]; hexa(c.map((p) => [...p, z0]), c.map((p) => [...p, z1])); },
       // piece of a wall between u = a and b; the top may slope from za to zb
       prism(w, g, a, b, z, za, zb) {

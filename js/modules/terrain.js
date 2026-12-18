@@ -106,7 +106,7 @@
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
     f.info('Size', `${HD.m((t.nx - 1) * t.step, 1)} × ${HD.m((t.ny - 1) * t.step, 1)} m`);
-    f.button('Extend the ground by one step on every side', () => HD.extendGround(1)); // gardens, pools further out
+    f.button('Make the ground bigger', () => HD.extendGround(1)); // one grid step more on every side // gardens, pools further out
     f.button('Add a ramp or pit', () => { t.cuts.push({ id: HD.uid('c'), name: 'Cut', x: Math.round(b.x1 + 1000), y: Math.round(b.y0), w: 3000, d: 3000, z0: -4000, z1: -3000 }); });
   }
   HD.register({ id: 'terrain', title: 'Terrain', global: true, normalise, draw2d, build3d, fields, find, types: ['terrain', 'cut', 'tpoint'], remove: (ref) => { if (ref.type === 'cut') { const t = T(); t.cuts = t.cuts.filter((c) => c.id !== ref.id); } } });

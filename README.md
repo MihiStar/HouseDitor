@@ -14,10 +14,12 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Edit in 3D**: click once to select, then drag. Box selection and the corner, side and turn handles work here too. Tick "Only up to this level" to look inside.
 - **3D navigation, like Blender**: middle-drag orbits, Shift+middle-drag pans, Ctrl+middle-drag or the wheel zooms, right-drag pans. Alt+left-drag orbits (for touchpads); one finger orbits on touch. Number keys (numpad or top row): 1 front (street), 3 right, 7 top, Ctrl+1/3/7 the opposite side, 2 4 6 8 turn by 15°, 9 turns around, 5 perspective / orthographic (or the Ortho button), . zooms to the selection, Home shows the whole house.
 - **G / R / S**: move, rotate (objects) and scale (floors, objects, ramps) with the mouse. X or Y locks the direction (Z after S: height only), typing a number gives an exact value (cm, degrees, or a factor), click or Enter confirms, Esc or right-click cancels. Alt: no snapping.
+- **Outdoor floor** (O): click corner by corner to draw a terrace, deck or paving of any outline (Shift: any angle); click the first corner, double-click or press Enter to finish, Backspace takes a corner back. Wooden boards (on posts where the ground is lower), stone tiles, concrete or grass pavers (on a solid base down to the ground), optional railing. Drag a corner to move it. The area (m²) is written in the middle and the length along every side (zoom in to see the lengths); decks show their area too.
+- **Quantities**: House tab > "Terrace, pool and garden": every outdoor floor, deck and pool with its area and height (click a row to select it), totals per surface with posts and railing, and an estimate of what to order (boards, joists, tiles, concrete, pavers, base fill, posts, railing) with a waste percentage you can set. A rough estimate, not a quote.
 - **Panorama** (P): press on a wall and drag along it to make floor-to-ceiling glass; a click glazes the whole wall (between the walls at its ends). Windows in that part are replaced, doors become terrace doors.
 - **Terrace door**: a door placed on a panorama window becomes a terrace door, sliding by default; choose Sliding or Swinging in the Edit tab.
 - **Outdoor…** (toolbar list): terrace / deck (wood or stone, railing, steps down on any side, posts to the ground), pool (sunk into the ground, or raised), gazebo / pergola (slats or a solid roof), outdoor kitchen, lounge sofa, sun lounger, dining set, umbrella, fire pit. They belong to the level you draw them on. By themselves they sit on what is below: a deck on the sloping ground or a floor slab, furniture on a deck; untick "Sits on … by itself" to type a height from ±0.00. Handles, turning, G / R / S, copy and paste work as for objects.
-- **Bigger garden**: House tab > Terrain > "Extend the ground by one step on every side" (the slope continues).
+- **Bigger garden**: House tab > Terrain > "Make the ground bigger" (one grid step more on every side; the slope continues).
 - **Object height**: every object has its own height (Edit tab). In 3D, drag the cone on top of the selected object up or down (5 cm steps, Alt: 1 cm), or press S then Z to scale only the height.
 - **Turning objects**: drag the round handle (15° steps, Alt: any angle), type an angle in the Edit tab, or use R.
 - **Layers in 3D**: hide or see through any level, the roof and the ground. See-through parts cannot be clicked.
@@ -65,3 +67,6 @@ HD.register({
   global: true,                // set when it belongs to the whole house, not to one level
 });
 ```
+
+## Updating the website
+After changing files, raise the `?v=` number on the script and style links in `index.html`, so browsers load the new files instead of old cached ones.
