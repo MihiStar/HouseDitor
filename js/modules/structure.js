@@ -84,6 +84,28 @@
     geo.prism(w, g, a, b, lo, ha, hb);
   };
   HD.openingsOf = (L, w) => L.openings.filter((p) => p.wall === w.id);
+  // the part of wall w (from, to along it) that is not inside the walls meeting its ends, minus a 5 cm frame
+  HD.clearSpan = (L, w) => {
+    const len = HD.wallGeo(w).len, inset = [0, 0];
+    L.walls.forEach((k) => {
+      if (k === w) return;
+      [[w.x1, w.y1, 0], [w.x2, w.y2, 1]].forEach(([x, y, n]) => {
+        const p = HD.project(k, x, y), lk = p.g.len;
+        if (Math.abs(p.v) < k.t / 2 + 10 && p.u > -k.t / 2 - 10 && p.u < lk + k.t / 2 + 10) inset[n] = Math.max(inset[n], k.t / 2);
+      });
+    });
+    return [Math.round(inset[0] + 50), Math.round(len - inset[1] - 50)];
+  };
+  // turn the part a..b of wall w into one panorama window: windows there go, doors there become terrace doors
+  HD.makePanorama = (L, w, a, b) => {
+    const [lo, hi] = HD.clearSpan(L, w); a = Math.max(lo, Math.min(a, b)); b = Math.min(hi, Math.max(a, b));
+    if (b - a < 300) return null;
+    const over = (p) => p.pos + p.w / 2 > a && p.pos - p.w / 2 < b, id = HD.uid('o');
+    L.openings = L.openings.filter((p) => !(p.wall === w.id && over(p) && ['window', 'glass', 'panorama', 'opening'].includes(p.type)));
+    L.openings.filter((p) => p.wall === w.id && over(p) && (p.type === 'door' || p.type === 'double')).forEach((p) => { p.type = 'terrace'; p.slide = true; p.sill = 0; p.h = L.h; p.w = Math.min(Math.max(p.w, 1600), b - a); p.pos = Math.round(HD.clamp(p.pos, a + p.w / 2, b - p.w / 2)); });
+    L.openings.unshift({ id, wall: w.id, type: 'panorama', pos: Math.round((a + b) / 2), w: Math.round(b - a), h: L.h, sill: 0, hinge: -1, swing: 1 });
+    return id;
+  };
 
   function draw2d(c) {
     const { L, out, sel } = c;
@@ -106,7 +128,7 @@
     L.walls.forEach((w) => out.push(line(w, Math.max(w.t, c.px * 12), 'hit') + ` ${ref('wall', w)}/>`));
     L.walls.forEach((w) => {
       const g = HD.wallGeo(w), ang = Math.atan2(g.uy, g.ux) * 180 / Math.PI, h = w.t / 2;
-      HD.openingsOf(L, w).forEach((p) => {
+      HD.openingsOf(L, w).slice().sort((p, q) => (q.type === 'panorama') - (p.type === 'panorama')).forEach((p) => { // panoramas first, so terrace doors in them stay clickable
         const a = p.pos - p.w / 2, b = p.pos + p.w / 2, s = [], hh = Math.max(h, c.px * 8);
         s.push(`<rect x="${a}" y="${-h - 4}" width="${p.w}" height="${w.t + 8}" class="gap"/>`);
         s.push(`<path d="M${a} ${-h}V${h}M${b} ${-h}V${h}" class="jamb"/>`);
@@ -118,6 +140,12 @@
         else if (p.type === 'double') { leaf(a, 1, p.w / 2); leaf(b, -1, p.w / 2); }
         else if (p.type === 'garage') s.push(`<path d="M${a} 0H${b}" class="leaf"/>`);
         else if (p.type === 'opening') s.push(`<path d="M${a} ${-h}H${b}M${a} ${h}H${b}" class="swing"/>`);
+        else if (p.type === 'panorama') { s.push(`<path d="M${a} ${-h}H${b}M${a} ${h}H${b}" class="win"/><path d="M${a} 0H${b}" class="glass pano"/>`); for (let u = a + 1000; u < b - 300; u += 1000) s.push(`<path d="M${u} ${-h}V${h}" class="jamb"/>`); }
+        else if (p.type === 'terrace' && p.slide) { // sliding: the moving panel in front of the fixed one, arrow shows the way it opens
+          const m = (a + b) / 2, k = h / 3, dir = p.hinge < 0 ? 1 : -1, ax = m + dir * p.w / 4;
+          s.push(`<path d="M${a} ${-k}H${m + 40}M${m - 40} ${k}H${b}" class="leaf"/><path d="M${a} ${-k}H${m}M${m} ${k}H${b}" class="glass"/>`);
+          s.push(`<path d="M${m - dir * p.w / 4} ${-h - 120}H${ax}M${ax - dir * 110} ${-h - 200}L${ax} ${-h - 120}L${ax - dir * 110} ${-h - 40}" class="swing"/>`);
+        } else if (p.type === 'terrace') { leaf(p.hinge < 0 ? a : b, -p.hinge, p.w); s.push(`<path d="M${a} 0H${b}" class="glass"/>`); }
         else s.push(`<path d="M${a} ${-h}H${b}M${a} ${h}H${b}" class="win"/><path d="M${a} ${-h / 4}H${b}M${a} ${h / 4}H${b}" class="glass"/>`);
         if (c.labels) s.push(`<text x="${p.pos}" y="${-h - 70}" class="t-open halo">${Math.round(p.w / 10)}/${Math.round(p.h / 10)}</text>`);
         s.push(`<rect x="${a}" y="${-hh}" width="${p.w}" height="${2 * hh}" class="ophit${cls('opening', p)}" ${ref('opening', p)}/>`);
@@ -157,7 +185,18 @@
         const thin = (t) => Object.assign({}, w, { t }), f = 60;
         // a piece between heights lo and hi, cut off where the roof is lower
         const piece = (s, t, ua, ub, lo, hi) => clipped(s, thin(t), g, ua, ub, lo, Math.min(hi, top(ua)), Math.min(hi, top(ub)));
-        if (p.type === 'window' || p.type === 'glass') {
+        if (p.type === 'terrace') { // glass door: glass in a sturdy frame, set off the wall line so it sits in front of a panorama
+          const off = (p.slide ? 70 : 40) * p.swing, sh = Object.assign({}, w, { x1: w.x1 + g.nx * off, y1: w.y1 + g.ny * off, x2: w.x2 + g.nx * off, y2: w.y2 + g.ny * off });
+          const pc = (s, t, ua, ub, lo, hi) => clipped(s, Object.assign({}, sh, { t }), g, ua, ub, lo, Math.min(hi, top(ua)), Math.min(hi, top(ub)));
+          const gl = c.solid(), fr = c.solid(), fw = 80, parts = p.slide ? [[a, (a + b) / 2 + 30]] : [[a, b]];
+          if (p.slide) { // fixed half in the wall line, moving half in front
+            const m = (a + b) / 2, fx = c.solid(), fg = c.solid(); piece(fg, 24, m - 30, b, z0, z1); piece(fx, 70, m - 30, m + fw - 30, z0, z1); piece(fx, 70, b - fw, b, z0, z1); piece(fx, 70, m - 30, b, z0, z0 + fw); piece(fx, 70, m - 30, b, z1 - fw, z1); c.add(fg, 'glass', r); c.add(fx, 'door', r);
+          }
+          parts.forEach(([ua, ub]) => { pc(gl, 24, ua, ub, z0, z1); pc(fr, 80, ua, ua + fw, z0, z1); pc(fr, 80, ub - fw, ub, z0, z1); pc(fr, 80, ua, ub, z0, z0 + fw); pc(fr, 80, ua, ub, z1 - fw, z1); });
+          c.add(gl, 'glass', r); c.add(fr, 'door', r);
+          return;
+        }
+        if (p.type === 'window' || p.type === 'glass' || p.type === 'panorama') {
           const gl = c.solid(), fr = c.solid(), n = Math.max(1, Math.round(p.w / 1000));
           piece(gl, 24, a, b, z0, z1); c.add(gl, 'glass', r);
           piece(fr, 70, a, b, z0, z0 + f); piece(fr, 70, a, b, z1 - f, z1);
@@ -200,12 +239,16 @@
       f.select('Type', q.type, HD.OPENINGS, (v) => {
         const glazed = v === 'window', was = q.type === 'window'; q.type = v;
         if (glazed && !was) { q.sill = 900; q.h = Math.min(q.h, 1500); } else if (!glazed && was) { q.h = q.h + q.sill; q.sill = 0; }
+        if (v === 'panorama') { q.sill = 0; q.h = L.h; }
+        if (v === 'terrace') { q.sill = 0; if (q.slide == null) q.slide = true; } else delete q.slide;
       });
+      if (q.type === 'terrace') f.select('Opens', q.slide ? 'slide' : 'swing', { slide: 'Sliding', swing: 'Swinging' }, (v) => { q.slide = v === 'slide'; });
       f.num('Width', q.w, (v) => { q.w = Math.min(v, Math.round(len)); fit(); }, 100); f.num('Height', q.h, (v) => { q.h = v; }, 100);
       f.num('Sill above floor', q.sill, (v) => { q.sill = v; }, 0);
       f.num('Centre, from wall start', q.pos, (v) => { q.pos = v; fit(); }, 0);
-      if (q.type === 'door') f.button('Swap hinge side', () => { q.hinge = -q.hinge; });
-      if (q.type === 'door' || q.type === 'double') f.button('Open to the other side', () => { q.swing = -q.swing; });
+      if (q.type === 'door' || q.type === 'terrace') f.button(q.slide ? 'Slide the other way' : 'Swap hinge side', () => { q.hinge = -q.hinge; });
+      if (q.type === 'door' || q.type === 'double' || (q.type === 'terrace' && !q.slide)) f.button('Open to the other side', () => { q.swing = -q.swing; });
+      if (q.type === 'terrace' && q.slide) f.button('Panel on the other side', () => { q.swing = -q.swing; });
     } else if (ref.type === 'zone') {
       f.select('Type', q.kind, HD.ZONES, (v) => { q.kind = v; if (v === 'foundation') q.depth = q.depth || 1000; });
       f.rect(q);

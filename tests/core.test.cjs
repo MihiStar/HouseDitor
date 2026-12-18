@@ -2,7 +2,7 @@
 // The checks against the family house are in private/house.test.cjs (not in git).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 globalThis.window = globalThis;
-for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/roof.js', 'modules/terrain.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
+for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/outdoor.js', 'modules/roof.js', 'modules/terrain.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
 const HD = globalThis.HD; HD.toast = () => {};
 const sample = () => { const h = HD.empty(); h.levels[0].walls.push({ id: 'w1', x1: 0, y1: 0, x2: 5000, y2: 0, t: 300 }, { id: 'w2', x1: 5000, y1: 0, x2: 5000, y2: 4000, t: 300 }); h.levels[0].openings.push({ id: 'o1', wall: 'w1', type: 'window', pos: 2500, w: 1200, h: 1400, sill: 900 }); return HD.normalise(h); };
 
@@ -149,4 +149,47 @@ test('objects have their own height: handle in 3D, S then Z, and the usual heigh
   assert.deepEqual([q().h, q().w, q().d], [1900, 900, 1600]); // only the height
   assert.equal(HD.normalise({ levels: [{ items: [{ kind: 'wardrobe', h: 2600 }] }] }).levels[0].items[0].h, 2600);
   HD.undo(); HD.undo(); assert.equal(q().h, undefined);
+});
+
+// fake 3D context: counts what a module builds, so building can be checked without a browser
+const build = (L, id) => { const got = []; const solid = () => { const v = []; return { v, box(...a) { v.push(...a); }, prism(...a) { v.push(1); }, sheet() { v.push(1); }, spin() {} }; }; HD.modules.find((m) => m.id === id).build3d({ L, solid, add: (g, mat, ref) => got.push([mat, ref && ref.type, g.v.length]) }); return got; };
+
+test('panorama: drag along a wall, windows there go, doors become terrace doors; a door placed on it is a terrace door', () => {
+  HD.load(two()); const L = HD.level('g'); HD.state.tool = 'panorama';
+  L.openings.push({ id: 'd1', wall: 'w1', type: 'door', pos: 4000, w: 900, h: 2100, sill: 0, hinge: -1, swing: 1 });
+  HD.tool.down(P(500, 0, { hit: { type: 'wall', id: 'w1', level: 'g' } })); HD.tool.move(P(4600, 0)); HD.tool.up();
+  const pano = L.openings.find((p) => p.type === 'panorama');
+  assert.deepEqual([pano.pos - pano.w / 2, pano.pos + pano.w / 2, pano.sill, pano.h], [500, 4600, 0, 2600]);
+  assert.ok(!L.openings.some((p) => p.id === 'o1')); // the window in that part is gone
+  const d = L.openings.find((p) => p.id === 'd1'); assert.equal(d.type, 'terrace'); assert.equal(d.slide, true); assert.equal(d.h, 2600);
+  HD.undo(); assert.ok(HD.level('g').openings.some((p) => p.id === 'o1'));
+  HD.tool.down(P(2500, 0, { hit: { type: 'wall', id: 'w1', level: 'g' } })); HD.tool.up(); // a click: the whole wall, minus the wall at its end
+  const all = HD.level('g').openings.find((p) => p.type === 'panorama');
+  assert.deepEqual([all.pos - all.w / 2, all.pos + all.w / 2], [50, 4800]); // w2 (30 cm) meets the end at 5000
+  HD.state.tool = 'door'; HD.tool.down(P(2000, 0, { hit: { type: 'wall', id: 'w1', level: 'g' } }));
+  const t = HD.find(HD.state.sel); assert.equal(t.type, 'terrace'); assert.equal(t.w, 1800);
+  assert.ok(build(HD.level('g'), 'structure').some(([m, type]) => m === 'door' && type === 'opening'));
+  assert.equal(HD.normalise({ levels: [{ walls: [{ id: 'a', x1: 0, y1: 0, x2: 4000, y2: 0 }], openings: [{ wall: 'a', type: 'terrace', slide: false }] }] }).levels[0].openings[0].slide, false);
+});
+
+test('outdoor: deck on the slope, furniture on the deck, sunk pool cuts the ground, copy and 3D', () => {
+  const h = two(); h.terrain = { x0: -6000, y0: -6000, step: 3000, nx: 6, ny: 6, z: Array.from({ length: 36 }, (_, k) => -Math.floor(k / 6) * 300), cuts: [] }; // falls 10 cm per metre towards +y
+  h.levels[0].outdoor = [{ id: 'dk', kind: 'deck', x: 0, y: 6000, w: 4000, d: 3000, steps: 's', rail: true }, { id: 'ln', kind: 'lounger', x: 1000, y: 7000, w: 700, d: 2000 }, { id: 'pl', kind: 'pool', x: 6000, y: 6000, w: 3000, d: 6000 }, { id: 'bad', kind: 'rocket' }];
+  HD.load(h); const L = HD.level('g'), q = (id) => L.outdoor.find((k) => k.id === id);
+  assert.deepEqual(L.outdoor.map((k) => k.id), ['dk', 'ln', 'pl']);
+  assert.equal(HD.groundAt(0, 6000), -1200); assert.equal(HD.outBase(L, q('dk')), -1200 + 150); // highest corner + 15 cm
+  assert.equal(HD.outBase(L, q('ln')), -1050); // stands on the deck
+  q('dk').z = 500; assert.equal(HD.outBase(L, q('ln')), 500); delete q('dk').z;
+  const hole = HD.groundHoles()[0]; assert.deepEqual([hole.x, hole.w, hole.z], [6000, 3000, Math.round(HD.groundAt(7500, 9000)) - 1500 - 200]);
+  const parts = build(L, 'outdoor'); ['wood', 'rail', 'water', 'stone', 'tile'].forEach((m) => assert.ok(parts.some((p) => p[0] === m), m));
+  HD.selectMany([{ type: 'out', id: 'dk', level: 'g' }, { type: 'out', id: 'ln', level: 'g' }]); assert.equal(HD.copy(), 2);
+  HD.setLevel('u'); HD.paste(); assert.equal(HD.level('u').outdoor.length, 2);
+  HD.setLevel('g'); HD.select({ type: 'out', id: 'pl', level: 'g' }); HD.tool.start('r'); HD.tool.key('3'); HD.tool.key('0'); HD.tool.key('enter'); assert.equal(q('pl').rot, 30);
+});
+
+test('the ground can be extended and keeps its slope', () => {
+  const h = two(); h.terrain = { x0: 0, y0: 0, step: 3000, nx: 3, ny: 3, z: [0, 0, 0, -300, -300, -300, -600, -600, -600], cuts: [] };
+  HD.load(h); assert.ok(HD.extendGround(1)); const t = HD.state.house.terrain;
+  assert.deepEqual([t.x0, t.y0, t.nx, t.ny], [-3000, -3000, 5, 5]);
+  assert.equal(HD.groundAt(3000, -3000), 300); assert.equal(HD.groundAt(3000, 9000), -900); assert.equal(HD.groundAt(-3000, 3000), -300);
 });

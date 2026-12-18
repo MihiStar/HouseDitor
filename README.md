@@ -14,6 +14,10 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Edit in 3D**: click once to select, then drag. Box selection and the corner, side and turn handles work here too. Tick "Only up to this level" to look inside.
 - **3D navigation, like Blender**: middle-drag orbits, Shift+middle-drag pans, Ctrl+middle-drag or the wheel zooms, right-drag pans. Alt+left-drag orbits (for touchpads); one finger orbits on touch. Number keys (numpad or top row): 1 front (street), 3 right, 7 top, Ctrl+1/3/7 the opposite side, 2 4 6 8 turn by 15°, 9 turns around, 5 perspective / orthographic (or the Ortho button), . zooms to the selection, Home shows the whole house.
 - **G / R / S**: move, rotate (objects) and scale (floors, objects, ramps) with the mouse. X or Y locks the direction (Z after S: height only), typing a number gives an exact value (cm, degrees, or a factor), click or Enter confirms, Esc or right-click cancels. Alt: no snapping.
+- **Panorama** (P): press on a wall and drag along it to make floor-to-ceiling glass; a click glazes the whole wall (between the walls at its ends). Windows in that part are replaced, doors become terrace doors.
+- **Terrace door**: a door placed on a panorama window becomes a terrace door, sliding by default; choose Sliding or Swinging in the Edit tab.
+- **Outdoor…** (toolbar list): terrace / deck (wood or stone, railing, steps down on any side, posts to the ground), pool (sunk into the ground, or raised), gazebo / pergola (slats or a solid roof), outdoor kitchen, lounge sofa, sun lounger, dining set, umbrella, fire pit. They belong to the level you draw them on. By themselves they sit on what is below: a deck on the sloping ground or a floor slab, furniture on a deck; untick "Sits on … by itself" to type a height from ±0.00. Handles, turning, G / R / S, copy and paste work as for objects.
+- **Bigger garden**: House tab > Terrain > "Extend the ground by one step on every side" (the slope continues).
 - **Object height**: every object has its own height (Edit tab). In 3D, drag the cone on top of the selected object up or down (5 cm steps, Alt: 1 cm), or press S then Z to scale only the height.
 - **Turning objects**: drag the round handle (15° steps, Alt: any angle), type an angle in the Edit tab, or use R.
 - **Layers in 3D**: hide or see through any level, the roof and the ground. See-through parts cannot be clicked.
@@ -22,13 +26,13 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **To check**: everything that is an estimate. It is amber in the plan.
 - **My houses**: presets, stored in this browser only. The family house is listed there with an Unlock button.
 - **Share**: a code (`HDH1.…`) or a file that contains the whole house. The other person opens it, edits their own copy, and sends a new code back. A shared code or link contains the house unencrypted, so send it only to people who may see the plans.
-- Keys: V, W, D, N, M (room name), F and T pick tools; G, R, S move, rotate, scale; arrows move 5 cm; Delete; Ctrl+Z and Ctrl+Y; Ctrl+C, Ctrl+X, Ctrl+V; X cuts away front walls; Esc. While drawing, Shift allows any angle and Alt turns snapping off.
+- Keys: V, W, D, N, P (panorama), M (room name), F and T pick tools; G, R, S move, rotate, scale; arrows move 5 cm; Delete; Ctrl+Z and Ctrl+Y; Ctrl+C, Ctrl+X, Ctrl+V; X cuts away front walls; Esc. While drawing, Shift allows any angle and Alt turns snapping off.
 
 ## Files
 | File | Role |
 |---|---|
 | `js/core.js` | State, undo, module registry, geometry, room areas, share code, storage. `HD.normalise()` checks everything that is loaded |
-| `js/modules/*.js` | One file per feature: structure, rooms, objects, roof, terrain |
+| `js/modules/*.js` | One file per feature: structure, rooms, objects, outdoor, roof, terrain |
 | `js/presets/family-house.locked.js` | The digitised house, encrypted (AES-GCM, key from the password with PBKDF2) |
 | `tools/lock-house.cjs` | Makes the encrypted file from `private/family-house.js` with the password in `.env` |
 | `js/plan2d.js`, `js/view3d.js` | The two views. They only draw what the modules give them |

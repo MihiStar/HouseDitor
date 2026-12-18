@@ -8,18 +8,20 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
-    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
-    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.',
+    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
+    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
   };
   function tools() {
     const n = $('tools'); n.replaceChildren();
     TOOLS.forEach(([id, t, k]) => n.append(h('button', { title: `${t} (${k})`, 'aria-pressed': String(S.tool === id), onclick: () => HD.setTool(id) }, t)));
     const s = h('select', { 'aria-label': 'Add an object', onchange: () => { if (s.value) HD.setTool('item', s.value); } }, h('option', { value: '' }, 'Add…'));
     Object.keys(HD.ITEMS).forEach((k) => s.append(h('option', { value: k, selected: S.tool === 'item' && S.toolArg === k }, HD.ITEMS[k][0])));
-    n.append(s); $('hint').textContent = HINTS[S.tool] || '';
+    const o = h('select', { 'aria-label': 'Add something outdoors', onchange: () => { if (o.value) HD.setTool('outdoor', o.value); } }, h('option', { value: '' }, 'Outdoor…'));
+    Object.keys(HD.OUTDOOR || {}).forEach((k) => o.append(h('option', { value: k, selected: S.tool === 'outdoor' && S.toolArg === k }, HD.OUTDOOR[k][0])));
+    n.append(s, o); $('hint').textContent = HINTS[S.tool] || '';
   }
   function levels() {
     $('levels').replaceChildren(...S.house.levels.slice().reverse().map((L) => h('button', { role: 'tab', 'aria-selected': String(L.id === S.level), onclick: () => HD.setLevel(L.id) }, L.name, h('small', {}, HD.z(L.z)))));
@@ -45,9 +47,9 @@
     };
     return f;
   }
-  const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
+  const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', out: 'Outdoor', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
   const owner = (ref) => HD.modules.find((m) => m.types && m.types.includes(ref.type));
-  const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'room' ? q.name : NAMES[ref.type]);
+  const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'out' ? HD.OUTDOOR[q.kind][0] : ref.type === 'room' ? q.name : NAMES[ref.type]);
   function noteBox(q) {
     if (!q.note && !q.est) return null;
     const b = h('div', { className: 'note' + (q.est ? '' : ' plain') }, q.note || 'This is an estimate.');

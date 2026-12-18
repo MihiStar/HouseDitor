@@ -22,6 +22,19 @@
     });
   }
 
+  // add n grid steps on every side; the slope goes on the way it runs at the edge
+  HD.extendGround = (n) => {
+    const t = T(), nx = t.nx + 2 * n, ny = t.ny + 2 * n; if (nx > 60 || ny > 60) return false;
+    const at = (i, j) => t.z[HD.clamp(j, 0, t.ny - 1) * t.nx + HD.clamp(i, 0, t.nx - 1)];
+    const ext = (i, j) => { // linear: edge value plus the edge slope, for points outside
+      const ci = HD.clamp(i, 0, t.nx - 1), cj = HD.clamp(j, 0, t.ny - 1), di = i - ci, dj = j - cj;
+      const sx = t.nx > 1 ? (di < 0 ? at(ci, cj) - at(ci + 1, cj) : at(ci, cj) - at(ci - 1, cj)) : 0, sy = t.ny > 1 ? (dj < 0 ? at(ci, cj) - at(ci, cj + 1) : at(ci, cj) - at(ci, cj - 1)) : 0;
+      return Math.round(at(ci, cj) + Math.abs(di) * sx + Math.abs(dj) * sy);
+    };
+    const z = []; for (let j = -n; j < t.ny + n; j++) for (let i = -n; i < t.nx + n; i++) z.push(ext(i, j));
+    Object.assign(t, { x0: t.x0 - n * t.step, y0: t.y0 - n * t.step, nx, ny, z });
+    return true;
+  };
   const editing = () => HD.state.tool === 'terrain';
   function draw2d(c) {
     const t = T(); if (!t) return;
@@ -57,10 +70,11 @@
     // no ground where a floor or foundation lies below it
     const pits = [];
     lv.forEach((L) => L.zones.filter((z) => z.kind !== 'hole').forEach((z) => { if (heightAt(z.x + z.w / 2, z.y + z.d / 2) > L.z - L.slab - (z.depth || 0)) pits.push(z); }));
-    pits.concat(t.cuts).forEach((p) => { xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.d); });
+    const holes = HD.groundHoles ? HD.groundHoles() : []; // sunk pools (outdoor module)
+    pits.concat(t.cuts, holes).forEach((p) => { xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.d); });
     const keep = (l, a, b) => l.filter((v) => v >= a && v <= b), geo = c.solid();
     geo.sheet(keep(xs, t.x0, x1), keep(ys, t.y0, y1), (x, y) => !pits.some((p) => inR(p, x, y)), (x, y, mx, my) => {
-      const q = t.cuts.find((k) => inR(k, mx, my)), g = heightAt(x, y); return q ? Math.min(cutZ(q, y), g) : g;
+      const q = t.cuts.find((k) => inR(k, mx, my)), o = holes.find((k) => inR(k, mx, my)), g = heightAt(x, y); return o ? Math.min(o.z, g) : q ? Math.min(cutZ(q, y), g) : g;
     }, () => base);
     c.add(geo, 'grass', { type: 'terrain', id: 'terrain' });
     t.cuts.forEach((q) => { const g = c.solid(); g.sheet([q.x, q.x + q.w], [q.y, q.y + q.d], () => true, (x, y) => cutZ(q, y) + 15, (x, y) => cutZ(q, y) - 60); c.add(g, 'concrete', { type: 'cut', id: q.id }); });
@@ -91,6 +105,8 @@
     f.info('Single points', 'Pick the Terrain tool, then drag a point up or down in either view, or click it and type a height.');
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
+    f.info('Size', `${HD.m((t.nx - 1) * t.step, 1)} × ${HD.m((t.ny - 1) * t.step, 1)} m`);
+    f.button('Extend the ground by one step on every side', () => HD.extendGround(1)); // gardens, pools further out
     f.button('Add a ramp or pit', () => { t.cuts.push({ id: HD.uid('c'), name: 'Cut', x: Math.round(b.x1 + 1000), y: Math.round(b.y0), w: 3000, d: 3000, z0: -4000, z1: -3000 }); });
   }
   HD.register({ id: 'terrain', title: 'Terrain', global: true, normalise, draw2d, build3d, fields, find, types: ['terrain', 'cut', 'tpoint'], remove: (ref) => { if (ref.type === 'cut') { const t = T(); t.cuts = t.cuts.filter((c) => c.id !== ref.id); } } });

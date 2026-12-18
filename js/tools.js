@@ -47,7 +47,7 @@
       return (c) => { q.pos = R(HD.clamp(grid(p0 + HD.project(w, c.x, c.y).u - u0, c), q.w / 2, Math.max(q.w / 2, len - q.w / 2))); };
     }
     if (ref.type === 'tpoint') { const z0 = q.z; return (c) => { q.z = HD.round(z0 + (sy0 - c.sy) * px, c.alt ? 10 : 50); }; }
-    if (['item', 'room', 'zone', 'cut'].includes(ref.type)) { const ox = q.x, oy = q.y; return (c) => { q.x = grid(ox + c.x - x0, c); q.y = grid(oy + c.y - y0, c); }; }
+    if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; return (c) => { q.x = grid(ox + c.x - x0, c); q.y = grid(oy + c.y - y0, c); }; }
     return null;
   }
   // an edge of a rectangle: snaps to wall faces and ends, then to the 50 mm grid
@@ -70,10 +70,10 @@
   HD.handlesOf = (off) => {
     const q = HD.find(S.sel); if (!q || S.group.length > 1) return [];
     if (S.sel.type === 'wall') return [1, 2].map((n) => ({ h: String(n), x: q['x' + n], y: q['y' + n] }));
-    if (!['item', 'zone', 'cut'].includes(S.sel.type)) return [];
+    if (!['item', 'zone', 'cut', 'out'].includes(S.sel.type)) return [];
     const f = HD.frame(q), at = (a, b, extra) => ({ x: f.cx + (f.ux * a * q.w + f.vx * (b * q.d + (extra || 0))) / 2, y: f.cy + (f.uy * a * q.w + f.vy * (b * q.d + (extra || 0))) / 2 });
     const out = HD.HANDLES.map((h) => Object.assign({ h }, at(...LOCAL[h])));
-    if (S.sel.type === 'item') out.push(Object.assign({ h: 'rot', stem: at(0, -1) }, at(0, -1, -2 * off)));
+    if (S.sel.type === 'item' || S.sel.type === 'out') out.push(Object.assign({ h: 'rot', stem: at(0, -1) }, at(0, -1, -2 * off)));
     if (S.sel.type === 'item' && q.kind !== 'stairs' && HD.itemH) { const L = HD.level(S.sel.level); out.push({ h: 'up', x: f.cx, y: f.cy, z: L.z + HD.itemH(q, L) + 30, only3d: true }); } // height: 3D only
     return out;
   };
@@ -110,7 +110,7 @@
         if (walls.has(q.wall)) return;
         const w = HD.level(ref.level).walls.find((k) => k.id === q.wall), g = HD.wallGeo(w), p0 = q.pos;
         parts.push((dx, dy) => { q.pos = R(HD.clamp(p0 + dx * g.ux + dy * g.uy, q.w / 2, Math.max(q.w / 2, g.len - q.w / 2))); });
-      } else if (['item', 'room', 'zone', 'cut'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
+      } else if (['item', 'room', 'zone', 'cut', 'out'].includes(ref.type)) { const ox = q.x, oy = q.y; parts.push((dx, dy) => { q.x = ox + dx; q.y = oy + dy; }); }
     });
     return (c) => { const dx = grid(c.x - x0, c), dy = grid(c.y - y0, c); parts.forEach((f) => f(dx, dy)); };
   }
@@ -127,6 +127,7 @@
     if (on('zone')) L.zones.forEach((q) => { if (rectIn(q)) ref('zone', q); });
     if (on('item')) L.items.forEach((q) => { if (rectIn(q)) ref('item', q); });
     if (on('room')) L.rooms.forEach((r) => { if (test(r.x, r.y, z)) ref('room', r); });
+    if (on('out')) (L.outdoor || []).forEach((q) => { if (rectIn(q)) ref('out', q); });
     return out;
   }
   const boxSelect = (test, add) => {
@@ -163,11 +164,11 @@
   // X or Y locks the direction (G, S); typing a number gives an exact value (cm for G, degrees for R, a factor for S);
   // click or Enter confirms, Esc or right-click cancels. Alt turns snapping off.
   let modal = null, last = null;
-  const RECT = ['item', 'zone', 'cut'];
+  const RECT = ['item', 'zone', 'cut', 'out'];
   function modalStart(kind) {
     if (drag || modal) return false;
     const all = HD.selection();
-    const refs = kind === 'g' ? all.filter((r) => HD.groupable(r)) : kind === 'r' ? all.filter((r) => r.type === 'item') : all.filter((r) => RECT.includes(r.type));
+    const refs = kind === 'g' ? all.filter((r) => HD.groupable(r)) : kind === 'r' ? all.filter((r) => r.type === 'item' || r.type === 'out') : all.filter((r) => RECT.includes(r.type));
     if (!refs.length) { HD.toast(kind === 'g' ? 'Select something to move first.' : kind === 'r' ? 'Select an object (furniture, stairs…) to rotate.' : 'Select a floor, object or ramp to scale.'); return true; }
     const qs = refs.map(HD.find), cs = qs.map((q, i) => (refs[i].type === 'wall' ? { x: (q.x1 + q.x2) / 2, y: (q.y1 + q.y2) / 2 } : RECT.includes(refs[i].type) ? { x: q.x + q.w / 2, y: q.y + q.d / 2 } : { x: q.x, y: q.y }));
     const mid = { x: cs.reduce((a, c) => a + c.x, 0) / cs.length, y: cs.reduce((a, c) => a + c.y, 0) / cs.length };
@@ -207,6 +208,11 @@
     if (!near) { HD.toast('Click on a wall of this level to place it.'); return; }
     const w = near.wall, len = HD.wallGeo(w).len, id = HD.uid('o'), q = Object.assign({ id, wall: w.id, hinge: -1, swing: 1 }, win ? { type: 'window', w: 1200, h: 1500, sill: 900 } : { type: 'door', w: 900, h: 2100, sill: 0 });
     q.w = Math.min(q.w, Math.floor(len)); q.pos = R(HD.clamp(grid(HD.project(w, p.x, p.y).u, p), q.w / 2, len - q.w / 2));
+    const pano = !win && HD.openingsOf(L, w).find((o) => o.type === 'panorama' && Math.abs(o.pos - q.pos) < o.w / 2);
+    if (pano) { // a door on a panorama wall is a terrace door (sliding; can be changed to swinging)
+      Object.assign(q, { type: 'terrace', slide: true, sill: 0, h: pano.h, w: Math.min(1800, pano.w) });
+      q.pos = R(HD.clamp(q.pos, pano.pos - pano.w / 2 + q.w / 2, pano.pos + pano.w / 2 - q.w / 2));
+    }
     HD.edit(() => L.openings.push(q)); HD.select({ type: 'opening', id, level: L.id });
   }
   const begin = (p, fn, more) => { drag = Object.assign({ fn, sx: p.sx, sy: p.sy, on: false }, more); return true; };
@@ -232,7 +238,26 @@
         from = s; return true;
       }
       if (t === 'door' || t === 'window') { placeOpening(p, t === 'window'); return true; }
+      if (t === 'panorama') { // press on a wall and drag along it; a click glazes the whole wall
+        const near = p.hit && p.hit.type === 'wall' && p.hit.level === L.id ? { wall: HD.find(p.hit) } : HD.nearestWall(L, p.x, p.y, p.px * 25);
+        if (!near) { HD.toast('Press on a wall of this level and drag along it.'); return true; }
+        const w = near.wall, g = HD.wallGeo(w), u0 = HD.project(w, p.x, p.y).u, span = (u) => { const [lo, hi] = HD.clearSpan(L, w); return [HD.clamp(Math.min(u0, u), lo, hi), HD.clamp(Math.max(u0, u), lo, hi)]; };
+        let last = u0;
+        return begin(p, (c) => {
+          last = grid(HD.project(w, c.x, c.y).u, c); const [a, b] = span(last);
+          setPreview({ x1: w.x1 + g.ux * a, y1: w.y1 + g.uy * a, x2: w.x1 + g.ux * b, y2: w.y1 + g.uy * b, t: w.t + 80 });
+        }, { box: true, end: (moved) => {
+          setPreview(null);
+          const [a, b] = moved ? span(last) : HD.clearSpan(L, w); let id = null;
+          HD.edit(() => { id = HD.makePanorama(L, w, a, b); });
+          if (id) HD.select({ type: 'opening', id, level: L.id }); else HD.toast('Too short for a panorama window.');
+        } });
+      }
       if (t === 'room') { const id = HD.uid('r'); HD.edit(() => L.rooms.push({ id, name: 'Room', x: R(p.x), y: R(p.y), area: null })); HD.setTool('select'); HD.select({ type: 'room', id, level: L.id }); return true; }
+      if (t === 'outdoor') { // centred on the click
+        const k = S.toolArg, d = HD.OUTDOOR[k], id = HD.uid('u'), q = { id, kind: k, x: HD.round(p.x - d[1] / 2, 50), y: HD.round(p.y - d[2] / 2, 50), w: d[1], d: d[2], rot: 0 };
+        HD.edit(() => L.outdoor.push(HD.normOutdoor([q])[0])); HD.setTool('select'); HD.select({ type: 'out', id, level: L.id }); return true;
+      }
       if (t === 'item') {
         const k = S.toolArg, d = HD.ITEMS[k], id = HD.uid('i'), it = { id, kind: k, x: HD.round(p.x - d[1] / 2, 50), y: HD.round(p.y - d[2] / 2, 50), w: d[1], d: d[2], rot: 0 };
         if (k === 'stairs') Object.assign(it, { z0: 0, z1: L.h + L.slab, dir: 'n', steps: R((L.h + L.slab) / 180) });

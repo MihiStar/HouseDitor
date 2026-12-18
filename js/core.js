@@ -102,7 +102,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const flags = (s, o) => { if (s.est) o.est = true; if (s.note) o.note = str(s.note, '', 400); return o; };
   HD.clean = { num, str, list, ID, flags };
-  HD.OPENINGS = { door: 'Door', double: 'Double door', garage: 'Garage door', window: 'Window', glass: 'Glass wall / sliding door', opening: 'Open passage' };
+  HD.OPENINGS = { door: 'Door', double: 'Double door', garage: 'Garage door', window: 'Window', glass: 'Glass wall / sliding door', panorama: 'Panorama window', terrace: 'Terrace door', opening: 'Open passage' };
   HD.ITEMS = {
     stairs: ['Stairs', 1000, 3000], column: ['Column', 300, 300, 0], chimney: ['Chimney', 480, 1150, 0], fireplace: ['Fireplace', 700, 350, 1100],
     bath: ['Bath', 750, 1700, 550], basin: ['Basin', 600, 500, 850], wc: ['Toilet', 400, 600, 420], counter: ['Kitchen counter', 2000, 600, 900],
@@ -121,10 +121,10 @@ window.HD = { modules: [], builtins: [], locked: [] };
         return q;
       }).filter((w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= 50);
       const ids = new Set(o.walls.map((w) => w.id));
-      o.openings = list(L.openings).filter((p) => ids.has(p.wall)).map((p) => flags(p, {
+      o.openings = list(L.openings).filter((p) => ids.has(p.wall)).map((p) => Object.assign(flags(p, {
         id: ID(p.id, 'o'), wall: p.wall, type: has(HD.OPENINGS, p.type) ? p.type : 'door', pos: num(p.pos, 0), w: num(p.w, 900, 100, 20000), h: num(p.h, 2100, 100, 20000), sill: num(p.sill, 0, 0, 20000),
         hinge: p.hinge === 1 ? 1 : -1, swing: p.swing === -1 ? -1 : 1,
-      }));
+      }), p.type === 'terrace' ? { slide: p.slide !== false } : {})); // terrace door: sliding (default) or swinging
       o.rooms = list(L.rooms).map((r) => flags(r, { id: ID(r.id, 'r'), name: str(r.name, 'Room', 60), x: num(r.x, 0), y: num(r.y, 0), area: Number.isFinite(r.area) ? r.area : null }));
       o.items = list(L.items).filter((i) => has(HD.ITEMS, i.kind)).map((i) => {
         const q = flags(i, { id: ID(i.id, 'i'), kind: i.kind, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, 600, 20, 30000), d: num(i.d, 600, 20, 30000), rot: Number.isFinite(+i.rot) ? ((Math.round(+i.rot * 10) / 10) % 360 + 360) % 360 : 0 }); // degrees, clockwise in the plan
@@ -133,6 +133,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
         if (i.kind === 'stairs') Object.assign(q, { z0: num(i.z0, 0), z1: num(i.z1, o.h + o.slab), dir: ['n', 's', 'e', 'w'].includes(i.dir) ? i.dir : 'n', steps: num(i.steps, 15, 1, 60) });
         return q;
       });
+      o.outdoor = HD.normOutdoor ? HD.normOutdoor(L.outdoor) : []; // terraces, pools, gazebos... (outdoor module)
       o.zones = list(L.zones).filter((z) => has(HD.ZONES, z.kind)).map((z) => { const q = flags(z, { id: ID(z.id, 'z'), kind: z.kind, x: num(z.x, 0), y: num(z.y, 0), w: num(z.w, 1000, 50), d: num(z.d, 1000, 50) }); if (z.kind === 'foundation') q.depth = num(z.depth, 1000, 100, 20000); return q; });
       return o;
     });
@@ -150,7 +151,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   const undo = [], redo = [];
   const snap = () => JSON.stringify(S.house);
   HD.level = (id) => S.house.levels.find((L) => L.id === (id || S.level)) || S.house.levels[0];
-  const KEYS = { wall: 'walls', opening: 'openings', item: 'items', room: 'rooms', zone: 'zones' };
+  const KEYS = { wall: 'walls', opening: 'openings', item: 'items', room: 'rooms', zone: 'zones', out: 'outdoor' };
   HD.find = (ref) => {
     if (!ref) return null;
     if (KEYS[ref.type]) { const L = S.house.levels.find((q) => q.id === ref.level); return L ? L[KEYS[ref.type]].find((q) => q.id === ref.id) || null : null; }
@@ -226,8 +227,8 @@ window.HD = { modules: [], builtins: [], locked: [] };
     const L = HD.level(refs[0].level), got = (t) => refs.filter((r) => r.type === t && r.level === L.id).map(HD.find).filter(Boolean);
     const walls = got('wall'), ids = new Set(walls.map((w) => w.id));
     const openings = L.openings.filter((p) => ids.has(p.wall));
-    const clip = JSON.parse(JSON.stringify({ walls, openings, items: got('item'), rooms: got('room'), zones: got('zone') }));
-    const n = clip.walls.length + clip.items.length + clip.rooms.length + clip.zones.length;
+    const clip = JSON.parse(JSON.stringify({ walls, openings, items: got('item'), rooms: got('room'), zones: got('zone'), outdoor: got('out') }));
+    const n = clip.walls.length + clip.items.length + clip.rooms.length + clip.zones.length + clip.outdoor.length;
     if (!n) return 0;
     HD.clip = Object.assign(clip, { from: L.id, times: {} });
     return n + clip.openings.length;
@@ -240,7 +241,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
     HD.edit(() => {
       add('wall', c.walls, (q) => { q.x1 += d; q.y1 += d; q.x2 += d; q.y2 += d; });
       add('opening', c.openings, (q) => { q.wall = map[q.wall]; });
-      ['item', 'room', 'zone'].forEach((type) => add(type, c[KEYS[type]], (q) => { q.x += d; q.y += d; }));
+      ['item', 'room', 'zone', 'out'].forEach((type) => add(type, c[KEYS[type]] || [], (q) => { q.x += d; q.y += d; }));
     });
     HD.selectMany(refs);
     return refs.length;

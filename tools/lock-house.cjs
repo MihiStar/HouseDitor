@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..');
 const env = fs.readFileSync(path.join(root, '.env'), 'utf8').match(/^REPO_PASSWORD=(.*)$/m);
 if (!env || !env[1].trim()) throw new Error('REPO_PASSWORD is missing in .env');
 globalThis.window = globalThis;
-for (const f of ['js/core.js', 'js/modules/terrain.js', 'js/modules/structure.js', 'js/modules/objects.js', 'js/modules/roof.js', 'js/modules/rooms.js', 'private/family-house.js']) vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), f);
+for (const f of ['js/core.js', 'js/modules/terrain.js', 'js/modules/structure.js', 'js/modules/objects.js', 'js/modules/outdoor.js', 'js/modules/roof.js', 'js/modules/rooms.js', 'private/family-house.js']) vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), f);
 const b = globalThis.HD.builtins[0];
 globalThis.HD.lock(globalThis.HD.normalise(b.house), env[1].trim()).then((locked) => {
   const entry = Object.assign({ id: b.id, name: b.name }, locked);
