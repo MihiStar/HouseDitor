@@ -379,3 +379,38 @@ test('online share: encrypted with a random key, only the link opens it, a chang
   assert.deepEqual(HD.shareLink(`https://x.example/app/#HDS1.d.3ZTJADBBE.${s.key}`), { svc: 'd', id: '3ZTJADBBE', key: s.key });
   assert.equal(HD.shareLink('https://x.example/#HDS1.d.abc.short'), null);
 });
+
+test('copy attributes: same kind only, place kept, optional settings follow; the tool and the door tool', () => {
+  const h = two(), L = h.levels[0];
+  L.walls.push({ id: 'w3', x1: 0, y1: 4000, x2: 5000, y2: 4000, t: 120 });
+  L.openings.push({ id: 'o2', wall: 'w2', type: 'window', pos: 1000, w: 800, h: 1000, sill: 1200 }, { id: 'o3', wall: 'w3', type: 'door', pos: 1000, w: 900, h: 2100, sill: 0 });
+  L.items.push({ id: 's1', kind: 'stairs', x: 0, y: 0, w: 1000, d: 3000, rot: 0, z0: 0, z1: 2900, dir: 'n', steps: 16 }, { id: 's2', kind: 'stairs', x: 3000, y: 500, w: 800, d: 2400, rot: 90, z0: 0, z1: 2500, dir: 's', steps: 12 });
+  HD.load(HD.normalise(h)); HD.setLevel('g'); const f = (type, id) => HD.find({ type, id, level: 'g' }), R = (type, id) => ({ type, id, level: 'g' });
+  // window onto window: size and sill, not its wall or place
+  assert.ok(HD.applyAttrs(HD.attrsOf(R('opening', 'o1')), R('opening', 'o2')));
+  assert.deepEqual([f('opening', 'o2').w, f('opening', 'o2').h, f('opening', 'o2').sill, f('opening', 'o2').wall, f('opening', 'o2').pos], [1200, 1400, 900, 'w2', 1000]);
+  assert.equal(HD.applyAttrs(HD.attrsOf(R('opening', 'o1')), R('opening', 'o3')), false); // a window never onto a door
+  assert.equal(HD.applyAttrs(HD.attrsOf(R('item', 'i1')), R('item', 's1')), false); // a table never onto stairs
+  // stairs: size, heights, steps, direction; the centre and turn stay
+  const c = (q) => [q.x + q.w / 2, q.y + q.d / 2], c0 = c(f('item', 's2'));
+  assert.ok(HD.applyAttrs(HD.attrsOf(R('item', 's1')), R('item', 's2'))); const s2 = f('item', 's2');
+  assert.deepEqual([s2.w, s2.d, s2.z1, s2.steps, s2.dir, s2.rot], [1000, 3000, 2900, 16, 'n', 90]); assert.deepEqual(c(s2), c0);
+  // walls: thickness, own height and outer wall; the line stays
+  HD.edit(() => { Object.assign(f('wall', 'w1'), { h: 1000, ext: true }); });
+  assert.ok(HD.applyAttrs(HD.attrsOf(R('wall', 'w1')), R('wall', 'w3'))); const w3 = f('wall', 'w3');
+  assert.deepEqual([w3.t, w3.h, w3.ext, w3.x1, w3.y1, w3.x2, w3.y2], [300, 1000, true, 0, 4000, 5000, 4000]);
+  HD.edit(() => { delete f('wall', 'w1').h; }); HD.applyAttrs(HD.attrsOf(R('wall', 'w1')), R('wall', 'w3')); assert.equal(f('wall', 'w3').h, undefined); // optional setting removed too
+  // the tool: selection = source, clicks give, one undo step each; Shift-click takes a new source
+  HD.select(R('opening', 'o1')); HD.setTool('match'); assert.ok(HD.match && HD.same(HD.match.ref, R('opening', 'o1')));
+  HD.edit(() => { Object.assign(f('opening', 'o2'), { w: 500 }); });
+  HD.tool.down(P(0, 0, { hit: R('opening', 'o2') })); HD.tool.up(); assert.equal(f('opening', 'o2').w, 1200);
+  HD.undo(); assert.equal(f('opening', 'o2').w, 500);
+  HD.tool.down(P(0, 0, { hit: R('item', 'i1'), shift: true })); HD.tool.up(); assert.ok(HD.same(HD.match.ref, R('item', 'i1')));
+  HD.setTool('select'); assert.equal(HD.match, null);
+  // door tool on an existing door: selects it, adds nothing
+  HD.setTool('door'); const n = HD.level().openings.length;
+  HD.tool.down(P(1000, 4000, { hit: R('opening', 'o3') })); HD.tool.up();
+  assert.equal(HD.level().openings.length, n); assert.ok(HD.same(HD.state.sel, R('opening', 'o3')));
+  HD.tool.down(P(2500, 4000, { hit: R('wall', 'w3') })); HD.tool.up(); assert.equal(HD.level().openings.length, n + 1); // on the wall itself: a new door
+  HD.setTool('select');
+});

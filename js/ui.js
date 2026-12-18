@@ -8,10 +8,10 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T'], ['match', 'Copy attributes', 'A']];
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
-    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door.', lot: 'Click the lot corners one by one (Shift: any angle). Click the first corner, double-click or press Enter to finish. This replaces the lot boundary.', path: 'Click the corners of a path or driveway; click the first corner, double-click or press Enter to finish. It lies on the ground.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', room: 'Click inside a room to name it.',
+    wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door. Click an existing door or window to select it.', lot: 'Click the lot corners one by one (Shift: any angle). Click the first corner, double-click or press Enter to finish. This replaces the lot boundary.', path: 'Click the corners of a path or driveway; click the first corner, double-click or press Enter to finish. It lies on the ground.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', match: 'Click the one to copy from (a door, window, wall, object…), then click the ones that should be made the same. Their place stays. Shift-click: copy from another one. Esc: done.', room: 'Click inside a room to name it.',
     zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height. Drag a box (or Ctrl-click) to take several; they go up and down together.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
   };
   const SITETOOLS = [['select', 'Select', 'V'], ['lot', 'Lot boundary', 'L'], ['path', 'Path / driveway', ''], ['terrain', 'Terrain', 'T']];
@@ -23,7 +23,7 @@
     Object.keys(HD.ITEMS).forEach((k) => s.append(h('option', { value: k, selected: S.tool === 'item' && S.toolArg === k }, HD.ITEMS[k][0])));
     const o = h('select', { 'aria-label': 'Add something outdoors', onchange: () => { if (o.value) HD.setTool('outdoor', o.value); } }, h('option', { value: '' }, 'Outdoor…'));
     Object.keys(HD.OUTDOOR || {}).forEach((k) => o.append(h('option', { value: k, selected: S.tool === 'outdoor' && S.toolArg === k }, HD.OUTDOOR[k][0])));
-    n.append(s, o); $('hint').textContent = HINTS[S.tool] || '';
+    n.append(s, o); $('hint').textContent = HINTS[S.tool] || ''; matchHint();
   }
   function levels() {
     $('levels').replaceChildren(h('button', { role: 'tab', className: 'site-tab', 'aria-selected': String(!!S.site), title: 'The whole lot from above: boundary, fences, paths, ground (L draws the lot)', onclick: () => HD.setSite(true) }, 'Site'),
@@ -111,6 +111,9 @@
     if (kinds.length > 1) box.append(h('div', { className: 'btns' }, h('button', { onclick: () => HD.selectMany(cur.refs) }, `Keep only these ${cur.refs.length} selected`)));
   }
   const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', out: 'Outdoor', side: 'Lot side', lot: 'Lot', path: 'Path / driveway', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
+  HD.matchName = (m) => { const q = m && HD.find(m.ref); return q ? titleOf(m.ref, q).toLowerCase() : ''; };
+  const matchHint = () => { if (S.tool === 'match' && !S.site) $('hint').textContent = HD.match ? `Copying from this ${HD.matchName(HD.match)}: click others of the same kind to make them the same (their place stays). Shift-click: copy from another one. Esc: done.` : HINTS.match; };
+  HD.on('match', matchHint);
   const owner = (ref) => HD.modules.find((m) => m.types && m.types.includes(ref.type));
   const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'out' ? HD.OUTDOOR[q.kind][0] : ref.type === 'room' ? q.name : NAMES[ref.type]);
   function noteBox(q) {
@@ -137,6 +140,7 @@
       box.append(h('h2', {}, titleOf(S.sel, q))); const n = noteBox(q); if (n) box.append(n);
       const m = owner(S.sel); if (m && m.fields) m.fields(S.sel, q, form(box, S.sel));
       if (!['roof', 'terrain', 'tpoint', 'side'].includes(S.sel.type)) box.append(h('div', { className: 'btns' }, S.sel.level ? h('button', { onclick: doCopy }, 'Copy') : null, S.sel.level ? h('button', { onclick: doCut }, 'Cut') : null, h('button', { className: 'danger', onclick: () => HD.remove(S.sel) }, 'Delete')));
+      if (HD.attrsOf(S.sel) && S.tool !== 'match') box.append(h('div', { className: 'btns' }, h('button', { title: 'Make others of the same kind like this one (A)', onclick: () => HD.setTool('match') }, 'Copy attributes to others…')));
     } else if (S.site) { box.append(h('h2', {}, 'Site')); HD.sitePanel(form(box), box, h); return; }
     else box.append(h('p', { className: 'info' }, 'Click a wall, opening, object or room in either view to edit it. In 3D, click once to select and then drag to move.'));
     if (S.site) return; // the level settings below do not belong to the Site tab

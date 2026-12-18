@@ -314,6 +314,26 @@ window.HD = { modules: [], builtins: [], locked: [] };
     throw new Error(found ? 'The code is damaged or incomplete. Copy the whole code and try again.' : 'No house code found. A code starts with ' + PREFIX);
   };
 
+  // ---------- copy attributes: how one element is made (size, height, type, material…) onto others of the same kind,
+  // never where they are. Same kind = same type, and the same opening type or object / outdoor / floor kind.
+  const PLACE = { wall: ['x1', 'y1', 'x2', 'y2'], opening: ['wall', 'pos'], item: ['x', 'y', 'rot'], zone: ['x', 'y'], out: ['x', 'y', 'rot', 'pts'], cut: ['x', 'y'], path: ['pts'] };
+  HD.attrKind = (ref, q) => (q && PLACE[ref.type] ? ref.type + ':' + (ref.type === 'opening' ? q.type : ['item', 'out', 'zone'].includes(ref.type) ? q.kind : '') : null);
+  const attrSkip = (ref, q) => new Set(['id', 'est', 'note', 'name'].concat(PLACE[ref.type], ref.type === 'out' && q.kind === 'floor' ? ['w', 'd'] : [])); // a drawn floor's size is its outline
+  HD.attrsOf = (ref) => {
+    const q = HD.find(ref), kind = HD.attrKind(ref, q); if (!kind) return null;
+    const skip = attrSkip(ref, q), a = {}; Object.keys(q).forEach((k) => { if (!skip.has(k)) a[k] = JSON.parse(JSON.stringify(q[k])); });
+    return { kind, a, ref };
+  };
+  HD.applyAttrs = (src, ref) => { // true = changed; rectangles keep their centre, openings stay inside their wall
+    const q = HD.find(ref); if (!src || !q || HD.attrKind(ref, q) !== src.kind || (src.ref && HD.same(src.ref, ref))) return false;
+    const skip = attrSkip(ref, q), c = q.w != null && q.x != null ? { x: q.x + q.w / 2, y: q.y + q.d / 2 } : null;
+    Object.keys(q).forEach((k) => { if (!skip.has(k) && !(k in src.a)) delete q[k]; }); // optional settings the source does not have
+    Object.assign(q, JSON.parse(JSON.stringify(src.a)));
+    if (c && !skip.has('w')) { q.x = Math.round(c.x - q.w / 2); q.y = Math.round(c.y - q.d / 2); }
+    if (ref.type === 'opening') { const w = HD.level(ref.level).walls.find((k) => k.id === q.wall), len = HD.wallGeo(w).len; q.w = Math.min(q.w, Math.floor(len)); q.pos = Math.round(HD.clamp(q.pos, q.w / 2, len - q.w / 2)); }
+    return true;
+  };
+
   // ---------- QR codes: a long code is cut into numbered parts that fit in an easy-to-scan QR code ----------
   // A part reads HDQ1.<set>.<i>.<n>.<piece>: set = a short fingerprint of the whole code (so parts of different
   // shares never mix), i of n (from 1), piece = that slice of the code. base = a web address to put in front (optional),

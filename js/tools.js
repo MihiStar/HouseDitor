@@ -310,6 +310,18 @@
         if (from && Math.hypot(s.x - from.x, s.y - from.y) >= 100) { const a = from, id = HD.uid('w'); HD.edit(() => L.walls.push({ id, x1: a.x, y1: a.y, x2: s.x, y2: s.y, t: 100 })); HD.select({ type: 'wall', id, level: L.id }); }
         from = s; return true;
       }
+      if (['door', 'window', 'panorama'].includes(t) && p.hit && p.hit.type === 'opening') { // on an existing door or window: select it (and drag it along its wall)
+        HD.select(p.hit); const fn = mover(p.hit, p.x, p.y, p.sy, p.px); return fn ? begin(p, fn) : true;
+      }
+      if (t === 'match') { // copy attributes: the first click (or Shift-click) takes them, every next click gives them
+        if (!p.hit) return false;
+        const pick = () => { const a = HD.attrsOf(p.hit); if (!a) { HD.toast('This has no attributes to copy. Pick a wall, door, window, object, floor, outdoor part, ramp or path.'); return; } HD.match = a; HD.select(p.hit); HD.emit('match'); };
+        if (!HD.match || p.shift || !HD.find(HD.match.ref)) { pick(); return true; }
+        if (HD.same(HD.match.ref, p.hit)) return true;
+        let ok = false; const src = HD.attrsOf(HD.match.ref) || HD.match; HD.edit(() => { ok = HD.applyAttrs(src, p.hit); }); // as the source is now
+        if (!ok) HD.toast(`Only onto the same kind (${HD.matchName ? HD.matchName(HD.match) : 'same kind'}). Shift-click to copy from this one instead.`);
+        return true;
+      }
       if (t === 'door' || t === 'window') { placeOpening(p, t === 'window'); return true; }
       if (t === 'panorama') { // press on a wall and drag along it; a click glazes the whole wall
         const near = p.hit && p.hit.type === 'wall' && p.hit.level === L.id ? { wall: HD.find(p.hit) } : HD.nearestWall(L, p.x, p.y, p.px * 25);
@@ -386,6 +398,6 @@
       HD.edit(() => fn({ x: dx * 50, y: dy * 50, sy: dy * 50, alt: true })); HD.emit('select'); return true;
     },
   };
-  HD.on('tool', () => { from = null; setPreview(null); poly = null; if (HD.previewPoly) { HD.previewPoly = null; HD.emit('preview'); } });
+  HD.on('tool', () => { if (S.tool === 'match') { HD.match = S.sel && S.group.length < 2 ? HD.attrsOf(S.sel) : null; HD.emit('match'); } else HD.match = null; from = null; setPreview(null); poly = null; if (HD.previewPoly) { HD.previewPoly = null; HD.emit('preview'); } });
   HD.on('level', () => { from = null; setPreview(null); });
 })(window.HD);
