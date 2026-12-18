@@ -63,7 +63,8 @@
     const r = k * (S.site ? 9 : 6); // bigger handles on the Site tab
     if (S.sel && (!S.sel.level || S.sel.level === L.id) && !HD.tool.modal()) HD.handlesOf(k * 30).filter((hd) => !hd.only3d).forEach((hd) => {
       if (hd.mid) c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r * 0.8}" class="handle mid" data-h="${hd.h}"><title>Drag to add a corner</title></circle>`);
-      else if (hd.h === 'rot') c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="rot"><title>Drag to turn (Alt: any angle)</title></circle>`);
+      else if (hd.stem) c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="${hd.h}"><title>${hd.h === 'lotrot' ? 'Drag to turn the whole lot (1° steps, Alt: any angle)' : 'Drag to turn (Alt: any angle)'}</title></circle>`);
+      else if (hd.move) c.top.push(`<g class="handle-move" data-h="${hd.h}"><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.6}" class="handle move"/><path d="M${hd.x - r * 1.1} ${hd.y}H${hd.x + r * 1.1}M${hd.x} ${hd.y - r * 1.1}V${hd.y + r * 1.1}" class="move-cross"/><title>Drag to move the whole lot</title></g>`);
       else if (S.sel.type === 'wall') c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r}" class="handle" data-h="${hd.h}"/>`);
       else { const q = HD.find(S.sel); c.top.push(`<rect x="${hd.x - r}" y="${hd.y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd.h}"${q.rot ? ` transform="rotate(${q.rot} ${hd.x} ${hd.y})"` : ''}/>`); }
     });

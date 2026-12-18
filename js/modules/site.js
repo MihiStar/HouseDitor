@@ -14,7 +14,7 @@
     const s = src.site || {}, pts = list(s.pts, 200).map(pt);
     h.site = {
       pts: pts.length >= 3 ? pts : [],
-      setback: num(s.setback, 3000, 0, 50000),
+      setback: num(s.setback, 3000, 0, 50000), pinned: !!s.pinned, // pinned: the lot cannot be moved or turned, corner 1 stays
       sides: (pts.length >= 3 ? pts : []).map((_, i) => side((Array.isArray(s.sides) && s.sides[i]) || {})),
       paths: list(s.paths, 200).map((q) => ({ id: ID(q.id, 'pa'), pts: list(q.pts, 200).map(pt), mat: Object.prototype.hasOwnProperty.call(PATHMATS, q.mat) ? q.mat : 'gravel' })).filter((q) => q.pts.length >= 3),
     };
@@ -60,11 +60,29 @@
     for (let i = 0; i < pts.length && pts.length > 3; i++) { const k = (i + 1) % pts.length; if (Math.hypot(pts[k].x - pts[i].x, pts[k].y - pts[i].y) < 150) { pts.splice(k, 1); if (sides) sides.splice(k, 1); i--; } }
   };
   // a side's length typed in: its end corner moves along the side, the others stay
-  HD.setSideLength = (i, len) => { const s = site(), a = s.pts[i], b = s.pts[(i + 1) % s.pts.length], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = Math.round(a.x + (b.x - a.x) / l * len); b.y = Math.round(a.y + (b.y - a.y) / l * len); HD.fitGround(); };
+  // ---------- placement: corner 1 and the direction of side 1 hold the lot in place ----------
+  const dirOf = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  // turn and shift the whole lot so corner 1 is at (x, y) and side 1 points at deg (0° = to the right in the plan, 90° = down, towards the street)
+  HD.placeLot = (x, y, deg) => {
+    const st = site(), p0 = st.pts[0], rot = deg * Math.PI / 180 - dirOf(st.pts[0], st.pts[1]), c = Math.cos(rot), s = Math.sin(rot), ox = p0.x, oy = p0.y;
+    st.pts.forEach((p) => { const dx = p.x - ox, dy = p.y - oy; p.x = Math.round(x + dx * c - dy * s); p.y = Math.round(y + dx * s + dy * c); });
+    HD.fitGround();
+  };
+  HD.lotPlacement = () => { const st = site(); if (!st || st.pts.length < 3) return null; let d = dirOf(st.pts[0], st.pts[1]) * 180 / Math.PI; d = ((d % 360) + 360) % 360; return { x: st.pts[0].x, y: st.pts[0].y, deg: Math.round(d * 100) / 100 }; };
+  // run an edit, then put corner 1 and side 1's direction back: typed lengths and angles never shift or turn the lot
+  const keep = (fn) => { const before = HD.lotPlacement(); const r = fn(); if (before && r !== false) HD.placeLot(before.x, before.y, before.deg); return r; };
+  // a side's length typed in: the corners after it move along that side, so no other side turns; the last side closes
+  HD.setSideLength = (i, len) => keep(() => {
+    const s = site(), n = s.pts.length, a = s.pts[i], b = s.pts[(i + 1) % n], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, dx = (b.x - a.x) / l * (len - l), dy = (b.y - a.y) / l * (len - l);
+    if (i === n - 1) { s.pts[i].x = Math.round(s.pts[i].x - dx); s.pts[i].y = Math.round(s.pts[i].y - dy); return true; } // the last side: its start corner moves back along it
+    for (let k = i + 1; k < n; k++) { s.pts[k].x = Math.round(s.pts[k].x + dx); s.pts[k].y = Math.round(s.pts[k].y + dy); }
+    return true;
+  });
 
   // a corner angle typed in: the side after the corner turns (lengths stay), the corners after it follow,
   // and the side back to the start closes the lot. At the first and last corner the side before them closes instead.
-  HD.setCornerAngle = (i, deg) => {
+  HD.setCornerAngle = (i, deg) => keep(() => cornerAngle(i, deg));
+  const cornerAngle = (i, deg) => {
     const st = site(), n = st.pts.length; if (n < 3 || !(deg > 1 && deg < 359)) return false;
     const shift = i === 0 ? 2 : i === n - 1 ? 1 : 0; // turn the list so the corner is not first or last
     const P = st.pts.slice(shift).concat(st.pts.slice(0, shift)), j = (i - shift + n) % n, s0 = Math.sign(HD.polyArea(P)) || 1;
@@ -222,6 +240,15 @@
           pair(mini('＋', `Add a corner in the middle of side ${i + 1}`, () => HD.edit(() => HD.splitLotSide(i))), mini('－', s.pts.length <= 3 ? 'A lot needs at least 3 corners' : `Remove corner ${i + 1} (where side ${i + 1} starts)`, () => HD.edit(() => HD.removeLotCorner(i)), s.pts.length <= 3))];
       }));
       f.info('', 'Angle = the inside angle where the side starts. Changing it turns that side; lengths stay and the last side closes the lot. ＋ adds a corner in the middle of a side, － removes the corner where it starts. Click a side number for its height and gates.');
+    }
+    if (info) { // where the lot lies: corner 1 and the direction of side 1, as absolute values
+      const pl = HD.lotPlacement(); box.append(h('h3', {}, 'Placement'));
+      f.num('Corner 1, across (x)', pl.x, (v) => HD.placeLot(v, pl.y, pl.deg));
+      f.num('Corner 1, back to street (y)', pl.y, (v) => HD.placeLot(pl.x, v, pl.deg));
+      f.num('Side 1 direction (°)', pl.deg, (v) => HD.placeLot(pl.x, pl.y, ((v % 360) + 360) % 360), -3600, 3600, true);
+      f.button('Turn the lot 90°', () => HD.placeLot(pl.x, pl.y, (pl.deg + 90) % 360));
+      f.check('Pin the lot (no moving or turning; corner 1 stays)', s.pinned, (v) => { s.pinned = v; });
+      f.info('', 'Direction: 0° = to the right in the plan, 90° = down, towards the street. Typing lengths and angles in the table never moves corner 1 or turns side 1. ' + (s.pinned ? 'Unpin to move or turn the lot by hand.' : 'Select a side to get the move (✛) and turn (○) handles in the middle of the lot.'));
     }
     f.num('Setback from the boundary', s.setback, (v) => { s.setback = v; }, 0, 50000);
     const hs = h('select', { 'aria-label': 'How the house shows on the Site tab' }); [['outline', 'Outline'], ['faded', 'Faded plans'], ['hidden', 'Hidden']].forEach(([v, t]) => hs.append(h('option', { value: v, selected: HD.siteHouse === v }, t)));

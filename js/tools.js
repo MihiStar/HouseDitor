@@ -75,8 +75,14 @@
       return HD.HANDLES.map((d) => { const x = d.includes('w') ? X.w : d.includes('e') ? X.e : (b.x0 + b.x1) / 2, y = d.includes('n') ? Y.n : d.includes('s') ? Y.s : (b.y0 + b.y1) / 2; return { h: 'g' + d, x, y, z: gz(x, y) }; });
     }
     if (['side', 'path'].includes(S.sel.type)) { // lot or path: square corners, round handles in the middle of each side (drag = new corner)
-      const pts = S.sel.type === 'side' ? HD.state.house.site.pts : q.pts, gz = (x, y) => (HD.groundAt && HD.state.house.terrain ? HD.groundAt(x, y) : 0) + 60;
-      return pts.map((p, i) => ({ h: 'p' + i, x: p.x, y: p.y, z: gz(p.x, p.y) })).concat(pts.map((p, i) => { const k = pts[(i + 1) % pts.length], x = (p.x + k.x) / 2, y = (p.y + k.y) / 2; return { h: 'm' + i, x, y, z: gz(x, y), mid: true }; }));
+      const lot = S.sel.type === 'side', st = HD.state.house.site, pts = lot ? st.pts : q.pts, gz = (x, y) => (HD.groundAt && HD.state.house.terrain ? HD.groundAt(x, y) : 0) + 60;
+      const out = pts.map((p, i) => ({ h: 'p' + i, x: p.x, y: p.y, z: gz(p.x, p.y) })).filter((hd) => !(lot && st.pinned && hd.h === 'p0')) // pinned: corner 1 stays
+        .concat(pts.map((p, i) => { const k = pts[(i + 1) % pts.length], x = (p.x + k.x) / 2, y = (p.y + k.y) / 2; return { h: 'm' + i, x, y, z: gz(x, y), mid: true }; }));
+      if (lot && !st.pinned) { // move and turn the whole lot
+        const c = pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length }), { x: 0, y: 0 }), ys = pts.map((p) => p.y), r = Math.max(off * 2, (Math.max(...ys) - Math.min(...ys)) / 4);
+        out.push({ h: 'lotmove', x: c.x, y: c.y, z: gz(c.x, c.y), move: true }, { h: 'lotrot', x: c.x, y: c.y - r, z: gz(c.x, c.y - r), stem: { x: c.x, y: c.y } });
+      }
+      return out;
     }
     if (S.sel.type === 'wall') return [1, 2].map((n) => ({ h: String(n), x: q['x' + n], y: q['y' + n] }));
     if (!['item', 'zone', 'cut', 'out'].includes(S.sel.type)) return [];
@@ -165,6 +171,14 @@
     if (handle === 'up') { // drag up or down on the screen; 5 cm steps, Alt: 1 cm
       const L = HD.level(S.sel.level), h0 = HD.itemH(q, L), sy0 = p.sy, k = p.px;
       return (c) => { q.h = Math.max(20, HD.round(h0 + (sy0 - c.sy) * k, c.alt ? 10 : 50)); };
+    }
+    if (handle === 'lotmove' || handle === 'lotrot') { // the whole lot: shift in 5 cm steps, or turn in 1° steps (Alt: free) around its middle
+      const st = HD.state.house.site, orig = st.pts.map((p) => ({ x: p.x, y: p.y })), c = orig.reduce((a, k) => ({ x: a.x + k.x / orig.length, y: a.y + k.y / orig.length }), { x: 0, y: 0 }), a0 = Math.atan2(p.y - c.y, p.x - c.x);
+      return (m) => {
+        if (handle === 'lotmove') { const dx = grid(m.x - p.x, m), dy = grid(m.y - p.y, m); st.pts.forEach((k, i) => { k.x = orig[i].x + dx; k.y = orig[i].y + dy; }); }
+        else { let d = (Math.atan2(m.y - c.y, m.x - c.x) - a0) * 180 / Math.PI; if (!m.alt) d = Math.round(d); const r = d * Math.PI / 180, co = Math.cos(r), si = Math.sin(r); st.pts.forEach((k, i) => { const dx = orig[i].x - c.x, dy = orig[i].y - c.y; k.x = Math.round(c.x + dx * co - dy * si); k.y = Math.round(c.y + dx * si + dy * co); }); }
+        HD.fitGround();
+      };
     }
     if (/^g[nsew]{1,2}$/.test(handle)) { // ground edge: whole grid steps; the start state is put back before each step so nothing piles up
       const t = HD.state.house.terrain, orig = JSON.parse(JSON.stringify(t)), st = t.step, b = HD.groundBox(), d = handle.slice(1);

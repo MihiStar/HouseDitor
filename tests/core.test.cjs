@@ -308,3 +308,28 @@ test('the ground can be resized with its handles (grow and cut back, in grid ste
   HD.edit(() => HD.fitGroundTo({ x0: 0, y0: 0, x1: 5000, y1: 4000 }, 6000)); const b = HD.groundBox();
   assert.ok(b.x0 <= -6000 && b.x0 > -9000 && b.x1 >= 11000 && b.x1 < 14000 && b.y1 >= 10000 && b.y1 < 13000, JSON.stringify(b));
 });
+
+test('the lot keeps corner 1 and side 1 when lengths and angles are typed; it can be moved, turned, placed and pinned', () => {
+  const h = two(); h.site = { pts: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 15000 }, { x: 0, y: 15000 }] };
+  HD.load(h); const s = () => HD.state.house.site, pl = () => HD.lotPlacement();
+  // many edits in a row: corner 1 and side 1's direction never move
+  for (const [i, v] of [[1, 18000], [2, 95], [0, 22000], [3, 85], [2, 16000], [0, 100], [3, 12000]]) HD.edit(() => (v > 360 ? HD.setSideLength(i, v) : HD.setCornerAngle(i, v)));
+  assert.deepEqual([pl().x, pl().y, pl().deg], [0, 0, 0]);
+  // a typed length moves only the corners after it, without turning any other side
+  const before = HD.lotInfo().edges.map((e) => Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x)); HD.edit(() => HD.setSideLength(1, 10000));
+  const after = HD.lotInfo().edges.map((e) => Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x)); [0, 1, 2].forEach((k) => assert.ok(Math.abs(after[k] - before[k]) < 1e-3, 'side ' + (k + 1)));
+  assert.ok(Math.abs(HD.lotInfo().edges[1].len - 10000) < 2);
+  // placed by numbers: corner 1 at (1000, 2000), side 1 pointing down (90°): shape unchanged
+  const area = HD.lotInfo().area; HD.edit(() => HD.placeLot(1000, 2000, 90)); assert.deepEqual([pl().x, pl().y, pl().deg], [1000, 2000, 90]); assert.ok(Math.abs(HD.lotInfo().area - area) < 0.05);
+  // handles: move and turn the whole lot
+  HD.state.tool = 'select'; HD.select({ type: 'side', id: '0' });
+  let hs = HD.handlesOf(450); const mv = hs.find((k) => k.h === 'lotmove'); assert.ok(mv && hs.some((k) => k.h === 'lotrot'));
+  drag(P(mv.x, mv.y, { handle: 'lotmove', px: 10 }), P(mv.x + 3000, mv.y - 1000, { px: 10 })); assert.deepEqual([pl().x, pl().y], [4000, 1000]);
+  const rt = HD.handlesOf(450).find((k) => k.h === 'lotrot'), c = { x: rt.stem.x, y: rt.stem.y }, rr = Math.hypot(rt.x - c.x, rt.y - c.y);
+  drag(P(rt.x, rt.y, { handle: 'lotrot', px: 10 }), P(c.x + rr, c.y, { px: 10 })); // a quarter turn clockwise
+  assert.ok(Math.abs(pl().deg - 180) < 0.01, String(pl().deg)); assert.ok(Math.abs(HD.lotInfo().area - area) < 0.1);
+  // pinned: no move / turn handles and corner 1 has no handle
+  HD.edit(() => { s().pinned = true; }); hs = HD.handlesOf(450);
+  assert.ok(!hs.some((k) => k.h === 'lotmove' || k.h === 'lotrot' || k.h === 'p0'));
+  assert.equal(HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).site.pinned, true);
+});

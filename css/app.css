@@ -82,6 +82,7 @@ table.calc:has(.cell) { table-layout: fixed; } table.calc:has(.cell) th:nth-chil
 .wbody { flex: 1; overflow: auto; padding: 10px 12px; } .wbody h2:first-child { margin-top: 0; }
 .tabs .popout { flex: 0 0 auto; padding: 4px 10px; font-size: 15px; }
 .hit.ground-edge { fill: none; stroke: transparent; cursor: pointer; } .hit.ground-edge:hover { stroke: #5f8a3a; stroke-opacity: .25; } .hit.ground-edge.sel { stroke: #5f8a3a; stroke-opacity: .45; }
+.handle.move { fill: var(--accent); fill-opacity: .18; cursor: move; } .move-cross { stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; } .handle-move { cursor: move; }
 .overlay { pointer-events: none; } .stem { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; } .handle.rot { cursor: alias; fill: var(--accent); } .overlay .floor { fill: none; }
 .handle[data-h=n], .handle[data-h=s] { cursor: ns-resize; } .handle[data-h=e], .handle[data-h=w] { cursor: ew-resize; } .handle[data-h=nw], .handle[data-h=se] { cursor: nwse-resize; } .handle[data-h=ne], .handle[data-h=sw] { cursor: nesw-resize; }
 .float { position: absolute; display: flex; gap: 4px; } .float.bl { left: 10px; bottom: 10px; } .float.tl { right: 10px; bottom: 10px; flex-direction: column; align-items: flex-end; }

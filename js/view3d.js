@@ -104,7 +104,7 @@
     if (q && !HD.tool.modal()) {
       const z = sel.type === 'cut' ? Math.max(q.z0, q.z1) + 30 : sel.type === 'out' ? HD.outBase(HD.level(sel.level), q) + 30 : (sel.level ? HD.level(sel.level).z : 0) + 30, s = 0.13;
       HD.handlesOf(450).forEach((hd) => {
-        const geo = hd.h === 'rot' ? new THREE.SphereGeometry(s * 0.75, 16, 12) : hd.h === 'up' ? new THREE.ConeGeometry(s * 0.7, s * 1.6, 16) : new THREE.BoxGeometry(s, s, s), mesh = new THREE.Mesh(geo, mats.handle), hz = hd.z != null ? hd.z : z;
+        const geo = hd.stem || hd.move ? new THREE.SphereGeometry(s * 0.75, 16, 12) : hd.h === 'up' ? new THREE.ConeGeometry(s * 0.7, s * 1.6, 16) : new THREE.BoxGeometry(s, s, s), mesh = new THREE.Mesh(geo, mats.handle), hz = hd.z != null ? hd.z : z;
         mesh.position.set(hd.x * K, hz * K, hd.y * K); mesh.renderOrder = 10; mesh.userData = { handle: hd.h, z: hz }; hgroup.add(mesh); // up: a cone on top, for the height
         if (hd.stem) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(hd.stem.x * K, z * K, hd.stem.y * K), mesh.position.clone()]), mats.stem); l.renderOrder = 10; hgroup.add(l); }
       });
