@@ -39,7 +39,7 @@ input, select, textarea { background: var(--surface); border: 1px solid var(--li
 
 #tools { background: var(--surface); border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 5px; overflow: hidden auto; min-width: 112px; scrollbar-width: thin; scrollbar-gutter: stable; }
 #tools button { border-color: transparent; padding: 8px 6px; font-size: 13px; text-align: left; }
-#tools select { font-size: 12.5px; padding: 6px 4px; width: 0; min-width: 100%; } /* long list entries do not widen the column */
+#tools select { font-size: 12.5px; padding: 6px 4px; width: 0; min-width: 100%; } /* long list entries do not widen the column */ #tools button[aria-pressed="true"] { font-weight: inherit; } /* bold would change the width */
 
 #stage { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #stage[data-view="2d"], #stage[data-view="3d"] { grid-template-columns: 1fr; }

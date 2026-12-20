@@ -530,7 +530,8 @@
     levels(); panel(); clearTimeout(saveT); saveT = setTimeout(persist, 400);
   });
   window.addEventListener('pagehide', () => { if (saveT) persist(); });
-  HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); tools(); }); // the toolbar differs on the Site tab HD.on('tool', tools);
+  HD.on('select', () => { if (S.sel && tab !== 'edit') tab = 'edit'; panel(); }); HD.on('level', () => { levels(); panel(); tools(); });
+  HD.on('tool', tools); // the toolbar also redraws on 'level': it differs on the Site tab
 
   async function fromLink() { // a shared link: the code sits after the #
     if (HD.shareLink(location.hash)) {

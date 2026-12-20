@@ -455,3 +455,11 @@ test('roof: covering and cladding are optional, old houses stay as they were', (
   const r = (x) => HD.normalise(Object.assign(HD.empty(), { roof: Object.assign({ on: true }, x) })).roof;
   assert.equal(r({}).cover, 'tile'); assert.ok(!('skirtZ' in r({}))); assert.equal(r({ cover: 'slate', skirtZ: 1200 }).cover, 'slate'); assert.equal(r({ skirtZ: 1200 }).skirtZ, 1200); assert.ok(!('skirtZ' in r({ skirtZ: 'x' })));
 });
+
+test('the toolbar listens to tool changes, and no comment swallows a listener', () => {
+  for (const f of ['ui.js', 'tools.js', 'plan2d.js', 'view3d.js', 'core.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '../js', f), 'utf8');
+    src.split('\n').forEach((l, i) => assert.ok(!/(^|\s)\/\/ .*HD\.(on|emit)\(.*\);/.test(l), `${f}:${i + 1} has code inside a comment`));
+    if (f === 'ui.js') assert.match(src, /^\s*HD\.on\('tool', tools\);/m);
+  }
+});
