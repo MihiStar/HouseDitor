@@ -503,6 +503,9 @@
     };
     const rows = [];
     if (S.house.roof) rows.push(row('roof', 'Roof'));
+    const gb = h('input', { type: 'checkbox', checked: !HD.vis3d.gable || HD.vis3d.gable.on });
+    gb.onchange = () => { HD.vis3d.gable = { on: gb.checked, o: 1 }; HD.emit('layers'); };
+    rows.push(h('div', { className: 'lay wide', title: 'Untick to end the walls of the top level at its room height' }, h('label', {}, gb, 'Walls between the top level and the roof')));
     S.house.levels.slice().reverse().forEach((L) => rows.push(row(L.id, L.name)));
     if (S.house.terrain) rows.push(row('terrain', 'Ground'));
     box.append(h('p', { className: 'info' }, 'Untick to hide, slide to see through. See-through parts cannot be clicked.'), ...rows);

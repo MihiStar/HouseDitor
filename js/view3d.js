@@ -67,7 +67,7 @@
   }
 
   // 3D layers: every level, the roof and the ground can be hidden or see-through (Layers button in the 3D view)
-  HD.vis3d = {}; // id -> { on, o }
+  HD.vis3d = {}; // id -> { on, o }; 'gable': the walls of the top level above its rooms, up to the roof
   const vis = (id) => Object.assign({ on: true, o: 1 }, HD.vis3d[id]);
   const ghostMats = {};
   const matFor = (mat, o) => {
@@ -110,7 +110,7 @@
     });
     const mods = HD.active().filter((m) => m.build3d);
     const xray = HD.xray ? eye() : null;
-    lv.forEach((L, i) => { const v = vis(L.id); if (v.on && (!cut || i <= idx)) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, solid, add: addFor(v.o), keep: keepFor(v.o), balls })); });
+    lv.forEach((L, i) => { const v = vis(L.id); if (v.on && (!cut || i <= idx)) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, trim: i === lv.length - 1 && !vis('gable').on, solid, add: addFor(v.o), keep: keepFor(v.o), balls })); });
     mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, xray, solid, add: addFor(v.o), keep: keepFor(v.o), balls }); });
     const p = HD.preview;
     if (p && Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 10) { const w = { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, t: p.t || 100 }, g = HD.wallGeo(w), z = HD.level().z, s = solid(); s.prism(w, g, 0, g.len, z, z + 300, z + 300); add(s, 'dotOn', null); }

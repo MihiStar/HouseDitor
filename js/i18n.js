@@ -49,6 +49,7 @@
     'Open this panel in a floating window (Edit: pinned to the selection)': 'A panel megnyitása lebegő ablakban (Szerkesztés: a kijelöléshez rögzítve)',
     'Show other levels (floating window)': 'Más szintek mutatása (lebegő ablak)',
     'Show, hide or see through levels, roof and ground (floating window)': 'Szintek, tető és terep mutatása, elrejtése, átlátszóvá tétele (lebegő ablak)',
+    'Walls between the top level and the roof': 'Falak a legfelső szint és a tető között', 'Untick to end the walls of the top level at its room height': 'Pipát kivéve a legfelső szint falai a belmagasságnál érnek véget',
     'Cut away front walls': 'Elülső falak levágása', 'Only up to this level': 'Csak eddig a szintig',
     'Like the Sims: the wall between each room and you is built low (X)': 'Mint a Simsben: a köztünk és a helyiség közötti fal alacsony (X)',
     'Numpad 5: perspective / orthographic': 'Numerikus 5: perspektivikus / ortogonális',

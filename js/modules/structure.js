@@ -159,7 +159,7 @@
     const { L } = c, front = c.xray ? HD.frontWalls(L, c.xray) : null;
     L.walls.forEach((w) => {
       const g = HD.wallGeo(w), u0 = -cornerExt(L, w, 1), u1 = g.len + cornerExt(L, w, 2), geo = c.solid(), low = front && front.has(w.id);
-      const top = (u) => { const t = wallTop(L, w, w.x1 + g.ux * u, w.y1 + g.uy * u); return low ? Math.min(t, L.z + HD.XRAY_H) : t; };
+      const top = (u) => { const t = wallTop(L, w, w.x1 + g.ux * u, w.y1 + g.uy * u); return Math.min(t, low ? L.z + HD.XRAY_H : Infinity, c.trim ? L.z + L.h : Infinity); }; // trim: nothing above the rooms, for looking into the top level
       const ops = HD.openingsOf(L, w), cuts = [u0, u1];
       ops.forEach((p) => cuts.push(p.pos - p.w / 2, p.pos + p.w / 2));
       if (HD.roofUnder && !w.h) {

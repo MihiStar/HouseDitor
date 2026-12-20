@@ -561,3 +561,12 @@ test('Roof tab: handles, cutouts drawn, moved, deleted; roof windows; undo', () 
   HD.setTool('skylight'); HD.setLevel('g'); assert.equal(HD.state.tool, 'select'); assert.equal(HD.state.roof, false);
   HD.select(ref); assert.equal(HD.state.roof, true); HD.setSite(true); assert.equal(HD.state.roof, false); HD.setLevel('g');
 });
+
+test('the walls above the rooms of the top level can be left out, openings included', () => {
+  const h = HD.normalise({ levels: [{ id: 'a', z: 0, h: 2500, walls: [{ id: 'g', x1: 0, y1: 0, x2: 0, y2: 8000, t: 300, ext: true, toRoof: true }, { id: 'own', x1: 3000, y1: 0, x2: 3000, y2: 8000, t: 100, h: 900 }], openings: [{ wall: 'g', type: 'window', pos: 4000, w: 1000, h: 1500, sill: 1800 }] }], roof: { on: true, x: 0, y: 0, w: 6000, d: 8000, ridgeZ: 6000, eaveZ: 1500 } });
+  HD.load(h);
+  const tops = (trim) => { const out = {}; HD.modules.find((m) => m.id === 'structure').build3d({ L: HD.level(), trim, solid: () => { const v = []; return { v, box() {}, shape() {}, poly() {}, prism(w, g, a, b, lo, ha, hb) { v.push(ha, hb); } }; }, add(geo, mat, ref) { if (ref && geo.v.length) out[ref.type + ref.id] = Math.max(out[ref.type + ref.id] || 0, ...geo.v); } }); return out; };
+  const all = tops(false), cut = tops(true);
+  assert.ok(all.wallg > 5000); assert.equal(cut.wallg, 2500); assert.equal(cut.wallown, 900);
+  assert.ok(Object.entries(cut).every(([, z]) => z <= 2500));
+});

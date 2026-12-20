@@ -41,7 +41,7 @@ Online: https://mihistar.github.io/HouseDitor/. On this PC: double-click `Start 
 - **Object height**: every object has its own height (Edit tab). In 3D, drag the cone on top of the selected object up or down (5 cm steps, Alt: 1 cm), or press S then Z to scale only the height.
 - **Turning objects**: drag the round handle (15° steps, Alt: any angle), type an angle in the Edit tab, or use R.
 - **Roof covering and cladding** (Roof tab): red tiles or dark slate; the covering can go on down around the top floor to a height you type, open at windows and doors. The cutaway view hides the cladding.
-- **Layers in 3D**: hide or see through any level, the roof and the ground. See-through parts cannot be clicked.
+- **Layers in 3D**: hide or see through any level, the roof and the ground. See-through parts cannot be clicked. "Walls between the top level and the roof" has its own tick: without it the top level's walls end at its room height, so with the roof hidden you look straight into the rooms.
 - **Cut away front walls** (3D, or the X key): like in the Sims, for every room the wall between it and the camera is built only 80 cm high, so you can look inside. Back walls stay. The cut walls change as you turn the view; from straight above nothing is cut.
 - **Terrain**: pick the Terrain tool on the Site tab (or press T anywhere) and drag the orange points, or set an even slope in the House tab. Drag a box over several points (in 2D, or across the ground in 3D) or Ctrl-click them; drag one and they all go up or down together (the arrow keys too). The panel then has their lowest and highest point, one height for all, Raise or lower all by, and Level them at the average.
 - **To check**: everything that is an estimate. It is amber in the plan.
