@@ -33,7 +33,11 @@
     const L = HD.level(), k = px(), c = { L, sel: S.sel, px: k, live, labels: k < 24, mode: S.tool, bottom: [], out: [], top: [] };
     const mods = HD.active().filter((m) => m.draw2d);
     let siteGhosts = [];
-    if (S.site) { // Site tab: ground, every level faded (walls and outdoor parts, not clickable), then the lot on top
+    if (S.roof) { // Roof tab: the plan of the top level faded, the roof on top
+      const oc = { L, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [], mid: () => {} };
+      mods.filter((m) => m.id === 'structure').forEach((m) => m.draw2d(oc)); c.out.push(`<g class="overlay" opacity="0.45">${oc.bottom.concat(oc.out).join('')}</g>`);
+      mods.filter((m) => m.id === 'roof').forEach((m) => m.draw2d(c));
+    } else if (S.site) { // Site tab: ground, every level faded (walls and outdoor parts, not clickable), then the lot on top
       c.sel = null; c.mid = () => {};
       mods.filter((m) => m.id === 'terrain').forEach((m) => m.draw2d(c));
       const hm = HD.siteHouse || 'outline';
@@ -53,18 +57,18 @@
       mods.filter((m) => !m.under).forEach((m) => m.draw2d(c));
     }
     // other levels shown over this one (Layers button): faded, and clicks go through them
-    const over = S.site ? siteGhosts : S.house.levels.filter((o) => o !== L && HD.overlay[o.id] != null).map((o) => {
+    const over = S.site || S.roof ? siteGhosts : S.house.levels.filter((o) => o !== L && HD.overlay[o.id] != null).map((o) => {
       const oc = { L: o, sel: null, px: k, live: false, labels: false, mode: 'overlay', bottom: [], out: [], top: [] }, om = mods.filter((m) => !m.global);
       oc.mid = () => om.filter((m) => m.under).forEach((m) => m.draw2d(oc));
       om.filter((m) => !m.under).forEach((m) => m.draw2d(oc));
       return `<g class="overlay" opacity="${HD.overlay[o.id]}">${oc.bottom.concat(oc.out, oc.top).join('')}</g>`;
     });
-    if (HD.layers.dims !== false && !S.site) chains(L, c.top);
-    const r = k * (S.site ? 9 : 6); // bigger handles on the Site tab
+    if (HD.layers.dims !== false && !S.site && !S.roof) chains(L, c.top);
+    const r = k * (S.site || S.roof ? 9 : 6); // bigger handles on the Site and Roof tabs
     if (S.sel && (!S.sel.level || S.sel.level === L.id) && !HD.tool.modal()) HD.handlesOf(k * 30).filter((hd) => !hd.only3d).forEach((hd) => {
-      if (hd.mid) c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r * 0.8}" class="handle mid" data-h="${hd.h}"><title>Drag to add a corner</title></circle>`);
+      if (hd.mid) c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r * 0.8}" class="handle mid" data-h="${hd.h}"><title>${hd.title || 'Drag to add a corner'}</title></circle>`);
       else if (hd.stem) c.top.push(`<path d="M${hd.stem.x} ${hd.stem.y}L${hd.x} ${hd.y}" class="stem"/><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.2}" class="handle rot" data-h="${hd.h}"><title>${hd.h === 'lotrot' ? 'Drag to turn the whole lot (1° steps, Alt: any angle)' : 'Drag to turn (Alt: any angle)'}</title></circle>`);
-      else if (hd.move) c.top.push(`<g class="handle-move" data-h="${hd.h}"><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.6}" class="handle move"/><path d="M${hd.x - r * 1.1} ${hd.y}H${hd.x + r * 1.1}M${hd.x} ${hd.y - r * 1.1}V${hd.y + r * 1.1}" class="move-cross"/><title>Drag to move the whole lot</title></g>`);
+      else if (hd.move) c.top.push(`<g class="handle-move" data-h="${hd.h}"><circle cx="${hd.x}" cy="${hd.y}" r="${r * 1.6}" class="handle move"/><path d="M${hd.x - r * 1.1} ${hd.y}H${hd.x + r * 1.1}M${hd.x} ${hd.y - r * 1.1}V${hd.y + r * 1.1}" class="move-cross"/><title>${hd.title || 'Drag to move the whole lot'}</title></g>`);
       else if (S.sel.type === 'wall') c.top.push(`<circle cx="${hd.x}" cy="${hd.y}" r="${r}" class="handle" data-h="${hd.h}"/>`);
       else { const q = HD.find(S.sel); c.top.push(`<rect x="${hd.x - r}" y="${hd.y - r}" width="${2 * r}" height="${2 * r}" class="handle" data-h="${hd.h}"${q.rot ? ` transform="rotate(${q.rot} ${hd.x} ${hd.y})"` : ''}/>`); }
     });
@@ -74,7 +78,7 @@
       c.top.push(`<path d="${d}" class="preview-poly"/>`);
       if (pp.pts.length > 2) { const a = Math.abs(HD.polyArea(pp.pts)) / 1e6, m = pp.pts.reduce((s, p) => ({ x: s.x + p.x / pp.pts.length, y: s.y + p.y / pp.pts.length }), { x: 0, y: 0 }); c.top.push(`<path d="M${pp.pts[pp.pts.length - 1].x} ${pp.pts[pp.pts.length - 1].y}L${f.x} ${f.y}" class="preview-poly close"/><text x="${m.x}" y="${m.y}" class="t-prev" style="font-size:${k * 14}px">${a.toFixed(1)} m²</text>`); }
       const l = pp.pts.length > 1 ? pp.pts[pp.pts.length - 2] : null, e = pp.pts[pp.pts.length - 1];
-      if (l) c.top.push(`<text x="${(l.x + e.x) / 2}" y="${(l.y + e.y) / 2 - k * 12}" class="t-prev" style="font-size:${k * 13}px">${HD.len(Math.hypot(e.x - l.x, e.y - l.y))}</text>`);
+      if (l) c.top.push(`<text x="${(l.x + e.x) / 2}" y="${(l.y + e.y) / 2 - k * 12}" class="t-prev" style="font-size:${k * 13}px">${pp.typed ? HD.esc(pp.typed) + ' cm ⏎' : HD.len(Math.hypot(e.x - l.x, e.y - l.y))}</text>`);
       c.top.push(`<circle cx="${f.x}" cy="${f.y}" r="${k * 7}" class="handle"/>`);
     }
     const mq = HD.marquee;
@@ -89,7 +93,7 @@
   const queue = (live) => { full = true; liveNow = !!live; if (!raf) raf = requestAnimationFrame(frame); };
   const slide = () => { if (!raf) raf = requestAnimationFrame(frame); }; // panning only moves the picture, nothing is drawn again
   const fit = () => {
-    const b = S.site && HD.siteBounds ? HD.siteBounds() : HD.bounds(HD.level()), p = 2300;
+    const b = S.site && HD.siteBounds ? HD.siteBounds() : HD.bounds(HD.level()), p = S.roof ? 3000 : 2300;
     box = { x: b.x0 - p, y: b.y0 - p - 1000, w: b.x1 - b.x0 + 2 * p, h: b.y1 - b.y0 + 2 * p + 1000 }; queue(); // extra room on top for the level tabs
   };
   const zoom = (f, at) => { f = HD.clamp(box.w * f, 800, 300000) / box.w; box = { x: at.x - (at.x - box.x) * f, y: at.y - (at.y - box.y) * f, w: box.w * f, h: box.h * f }; queue(); };
@@ -132,7 +136,7 @@
       HD.on('change', (o) => queue(o && o.live));
       ['select', 'level', 'tool', 'layers', 'preview', 'modal'].forEach((ev) => HD.on(ev, () => queue()));
       HD.on('load', fit);
-      let wasSite = false; HD.on('level', () => { if (S.site !== wasSite) { wasSite = S.site; fit(); } }); // entering or leaving the Site tab fits the view
+      let was = ''; HD.on('level', () => { const now = S.site ? 'site' : S.roof ? 'roof' : ''; if (now !== was) { was = now; fit(); } }); // entering or leaving the Site or Roof tab fits the view
     },
   };
 })(window.HD);

@@ -62,7 +62,7 @@
   const wallTop = (L, w, x, y) => {
     const roof = HD.roofUnder ? HD.roofUnder(x, y) : Infinity;
     if (w.h) return L.z + w.h;
-    if (w.toRoof && roof < Infinity) return Math.max(L.z + 50, roof);
+    if ((w.toRoof || (w.ext && HD.roofFills && HD.roofFills(L))) && roof < Infinity) return Math.max(L.z + 50, roof);
     return Math.max(L.z + 50, Math.min(L.z + L.h, roof));
   };
   // a wall that meets the end of another one at a corner is drawn on to the outer face
@@ -111,12 +111,13 @@
     const { L, out, sel } = c;
     const cls = (type, q) => (HD.picked({ type, id: q.id, level: L.id }) ? ' sel' : '') + (q.est ? ' est' : '');
     const ref = (type, q) => `data-ref="${type}|${esc(q.id)}|${esc(L.id)}"`;
-    const rect = (z) => `x="${z.x}" y="${z.y}" width="${z.w}" height="${z.d}"`;
-    L.zones.filter((z) => z.kind === 'floor').forEach((z) => out.push(`<rect ${rect(z)} class="floor${cls('zone', z)}" ${c.mode === 'zone' ? ref('zone', z) : ''}/>`));
+    const form = (z) => (z.pts ? `path d="${HD.pathOf(HD.shapeOf(z))}"` : `rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.d}"`);
+    L.zones.filter((z) => z.kind === 'floor').forEach((z) => out.push(`<${form(z)} class="floor${cls('zone', z)}" ${c.mode === 'zone' ? ref('zone', z) : ''}/>`));
     L.zones.filter((z) => z.kind !== 'floor').forEach((z) => {
-      out.push(`<rect ${rect(z)} class="zone z-${z.kind}${cls('zone', z)}" ${z.kind === 'hole' || c.mode === 'zone' ? ref('zone', z) : ''}/>`);
-      if (z.kind === 'hole') out.push(`<path d="M${z.x} ${z.y}L${z.x + z.w} ${z.y + z.d}M${z.x + z.w} ${z.y}L${z.x} ${z.y + z.d}" class="thin"/>`);
+      out.push(`<${form(z)} class="zone z-${z.kind}${cls('zone', z)}" ${z.kind === 'hole' || c.mode === 'zone' ? ref('zone', z) : ''}/>`);
+      if (z.kind === 'hole' && !z.pts) out.push(`<path d="M${z.x} ${z.y}L${z.x + z.w} ${z.y + z.d}M${z.x + z.w} ${z.y}L${z.x} ${z.y + z.d}" class="thin"/>`);
     });
+    L.zones.forEach((z) => { if (HD.picked({ type: 'zone', id: z.id, level: L.id })) c.top.push(HD.sideLabels(HD.shapeOf(z), c.px)); });
     c.mid(); // objects are drawn under the walls
     const line = (w, width, k) => {
       const g = HD.wallGeo(w), a = cornerExt(L, w, 1), b = cornerExt(L, w, 2);
@@ -210,15 +211,11 @@
       });
     });
     const floors = L.zones.filter((z) => z.kind === 'floor'), holes = L.zones.filter((z) => z.kind === 'hole');
-    const inside = (list, x, y) => list.some((z) => x > z.x && x < z.x + z.w && y > z.y && y < z.y + z.d);
-    if (floors.length) {
-      const xs = [], ys = [], geo = c.solid();
-      floors.concat(holes).forEach((z) => { xs.push(z.x, z.x + z.w); ys.push(z.y, z.y + z.d); });
-      geo.sheet(xs, ys, (x, y) => inside(floors, x, y) && !inside(holes, x, y), () => L.z, () => L.z - L.slab);
-      c.add(geo, 'slab', null);
-    }
+    const cuts = holes.map(HD.shapeOf), slab = (l, ref) => { const geo = c.solid(); geo.shape(HD.region(l.map(HD.shapeOf), cuts), () => L.z, () => L.z - L.slab); c.add(geo, 'slab', ref); };
+    if (HD.state.tool === 'zone') floors.forEach((z) => slab([z], { type: 'zone', id: z.id, level: L.id })); // Floors tool: each one can be clicked
+    else if (floors.length) slab(floors, null);
     L.zones.filter((z) => z.kind === 'foundation').forEach((z) => {
-      const geo = c.solid(); geo.box(z.x, z.y, z.w, z.d, L.z - L.slab - z.depth, L.z - L.slab);
+      const geo = c.solid(); if (z.pts) geo.poly(HD.tidy(HD.shapeOf(z)), L.z - L.slab - z.depth, L.z - L.slab); else geo.box(z.x, z.y, z.w, z.d, L.z - L.slab - z.depth, L.z - L.slab);
       c.add(geo, 'concrete', { type: 'zone', id: z.id, level: L.id });
     });
   }
@@ -251,7 +248,7 @@
       if (q.type === 'terrace' && q.slide) f.button('Panel on the other side', () => { q.swing = -q.swing; });
     } else if (ref.type === 'zone') {
       f.select('Type', q.kind, HD.ZONES, (v) => { q.kind = v; if (v === 'foundation') q.depth = q.depth || 1000; });
-      f.rect(q);
+      f.rect(q); HD.shapeFields(q, f, 'A floor area');
       if (q.kind === 'foundation') f.num('Depth', q.depth, (v) => { q.depth = v; }, 100);
     }
   }

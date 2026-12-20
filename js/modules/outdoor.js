@@ -47,11 +47,10 @@
   // ---------- heights ----------
   const ground = (x, y) => (HD.groundAt && HD.state.house.terrain ? HD.groundAt(x, y) : 0);
   const centre = (q) => ({ x: q.x + q.w / 2, y: q.y + q.d / 2 });
-  const inside = (r, x, y) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.d; // upright rectangles (floor slabs)
   const FLOORS = ['deck', 'floor'];
   const onDeck = (L, q, x, y) => L.outdoor.filter((k) => k !== q && FLOORS.includes(k.kind) && (k.kind === 'floor' ? HD.inPoly(HD.outPoly(k), x, y) : insideTurned(k, x, y)));
   function insideTurned(k, x, y) { const f = HD.frame(k), dx = x - f.cx, dy = y - f.cy, u = dx * f.ux + dy * f.uy, v = dx * f.vx + dy * f.vy; return Math.abs(u) < k.w / 2 && Math.abs(v) < k.d / 2; }
-  const slab = (L, x, y) => L.zones.some((z) => z.kind === 'floor' && inside(z, x, y));
+  const slab = (L, x, y) => L.zones.some((z) => z.kind === 'floor' && HD.inShape(z, x, y));
   // deck: its top; pool: its rim; everything else: where it stands
   HD.outBase = (L, q, seen) => {
     if (q.z != null) return q.z;

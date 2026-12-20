@@ -98,7 +98,8 @@ window.HD = { modules: [], builtins: [], locked: [] };
       }
     });
     L.zones.filter((z) => z.kind === 'hole').forEach((z) => { // an opening in the floor is not floor area
-      for (let j = Math.max(0, Math.floor((z.y - Y0) / G)); j < Math.min(ny, (z.y + z.d - Y0) / G); j++) for (let i = Math.max(0, Math.floor((z.x - X0) / G)); i < Math.min(nx, (z.x + z.w - X0) / G); i++) grid[j * nx + i] = -1;
+      const pts = z.pts && HD.shapeOf(z);
+      for (let j = Math.max(0, Math.floor((z.y - Y0) / G)); j < Math.min(ny, (z.y + z.d - Y0) / G); j++) for (let i = Math.max(0, Math.floor((z.x - X0) / G)); i < Math.min(nx, (z.x + z.w - X0) / G); i++) if (!pts || HD.inPoly(pts, X0 + (i + 0.5) * G, Y0 + (j + 0.5) * G)) grid[j * nx + i] = -1;
     });
     return { grid, nx, ny, X0, Y0, G };
   }
@@ -201,7 +202,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
         return q;
       });
       o.outdoor = HD.normOutdoor ? HD.normOutdoor(L.outdoor) : []; // terraces, pools, gazebos... (outdoor module)
-      o.zones = list(L.zones).filter((z) => has(HD.ZONES, z.kind)).map((z) => { const q = flags(z, { id: ID(z.id, 'z'), kind: z.kind, x: num(z.x, 0), y: num(z.y, 0), w: num(z.w, 1000, 50), d: num(z.d, 1000, 50) }); if (z.kind === 'foundation') q.depth = num(z.depth, 1000, 100, 20000); return q; });
+      o.zones = list(L.zones).filter((z) => has(HD.ZONES, z.kind)).map((z) => { const q = flags(z, { id: ID(z.id, 'z'), kind: z.kind, x: num(z.x, 0), y: num(z.y, 0), w: num(z.w, 1000, 50), d: num(z.d, 1000, 50) }); if (z.kind === 'foundation') q.depth = num(z.depth, 1000, 100, 20000); const pts = HD.cleanPts(z.pts); if (pts) q.pts = pts; return q; });
       return o;
     });
     const seen = new Set(); // ids must be unique or selection would hit the wrong thing
@@ -214,7 +215,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.empty = () => HD.normalise({ name: 'New house', levels: [{ id: 'ground', name: 'Ground floor', z: 0, h: 2600, zones: [] }] });
 
   // ---------- state + undo ----------
-  const S = HD.state = { house: null, level: null, site: false, sel: null, group: [], tool: 'select', toolArg: null, dirty: false }; // group: several selected (sel = the last one)
+  const S = HD.state = { house: null, level: null, site: false, roof: false, sel: null, group: [], tool: 'select', toolArg: null, dirty: false }; // group: several selected (sel = the last one)
   const undo = [], redo = [];
   const snap = () => JSON.stringify(S.house);
   HD.level = (id) => S.house.levels.find((L) => L.id === (id || S.level)) || S.house.levels[0];
@@ -242,10 +243,13 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.canUndo = () => undo.length > 0;
   HD.canRedo = () => redo.length > 0;
   const SITEONLY = ['lot', 'path', 'terrain']; // tools of the Site tab
+  const tabLeft = () => { const gone = S.site ? SITEONLY.includes(S.tool) : S.roof && S.tool === 'skylight'; S.site = false; S.roof = false; if (gone) HD.setTool('select'); };
+  const toRoof = () => { tabLeft(); S.roof = true; S.level = S.house.levels[S.house.levels.length - 1].id; HD.emit('level'); }; // the walls of the top level are what the roof snaps to
   HD.select = (ref) => {
     S.sel = ref || null; S.group = [];
-    if (ref && ref.level && (ref.level !== S.level || S.site)) { S.level = ref.level; if (S.site) { S.site = false; if (SITEONLY.includes(S.tool)) HD.setTool('select'); } HD.emit('level'); }
-    if (ref && ['lot', 'side', 'path'].includes(ref.type) && !S.site) { S.site = true; HD.emit('level'); }
+    if (ref && ref.level && (ref.level !== S.level || S.site || S.roof)) { S.level = ref.level; tabLeft(); HD.emit('level'); }
+    if (ref && ['lot', 'side', 'path'].includes(ref.type) && !S.site) { tabLeft(); S.site = true; HD.emit('level'); }
+    if (ref && ['roof', 'rhole'].includes(ref.type) && !S.roof && HD.find(ref)) toRoof();
     HD.emit('select');
   };
   // several at once: only elements of one level (and terrain ramps/pits) can be grouped; terrain points only with each other
@@ -268,9 +272,11 @@ window.HD = { modules: [], builtins: [], locked: [] };
     if (i >= 0) l.splice(i, 1); else { if ((ref.level && ref.level !== S.level) || (l.length && pointish(l[0]) !== pointish(ref))) l = []; l.push(ref); }
     HD.selectMany(l);
   };
-  HD.setLevel = (id) => { S.level = id; S.site = false; S.sel = null; S.group = []; if (SITEONLY.includes(S.tool)) HD.setTool('select'); HD.emit('level'); HD.emit('select'); };
+  HD.setLevel = (id) => { S.level = id; S.sel = null; S.group = []; tabLeft(); HD.emit('level'); HD.emit('select'); };
   // the Site tab: the whole lot from above (lot, fences, paths, ground); levels are shown faded
-  HD.setSite = (on) => { S.site = !!on; S.sel = null; S.group = []; HD.setTool('select'); HD.emit('level'); HD.emit('select'); };
+  HD.setSite = (on) => { S.site = !!on; S.roof = false; S.sel = null; S.group = []; HD.setTool('select'); HD.emit('level'); HD.emit('select'); };
+  // the Roof tab: the roof from above, over the faded walls of the top level
+  HD.setRoof = () => { HD.setTool('select'); if (!S.roof) toRoof(); HD.select({ type: 'roof', id: 'roof' }); };
   HD.setTool = (t, arg) => { S.tool = t; S.toolArg = arg || null; HD.emit('tool'); };
   HD.removeMany = (refs) => {
     if (refs.length < 2) { HD.remove(refs[0]); return; }
@@ -325,7 +331,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
     undo.length = 0; redo.length = 0;
     S.house = h; S.sel = null; S.group = []; S.dirty = !!(opt && opt.dirty);
     const g = h.levels.find((L) => L.id === 'ground') || h.levels.reduce((a, L) => (Math.abs(L.z) < Math.abs(a.z) ? L : a));
-    S.level = g.id;
+    S.level = g.id; S.roof = false;
     HD.emit('load'); HD.emit('level'); HD.emit('select'); HD.emit('change', {});
   };
 

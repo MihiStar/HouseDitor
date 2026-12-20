@@ -2,7 +2,7 @@
 // The checks against the family house are in private/house.test.cjs (not in git).
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 globalThis.window = globalThis;
-for (const f of ['core.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/outdoor.js', 'modules/roof.js', 'modules/terrain.js', 'modules/site.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
+for (const f of ['core.js', 'shapes.js', 'modules/structure.js', 'modules/rooms.js', 'modules/objects.js', 'modules/outdoor.js', 'modules/roof.js', 'modules/terrain.js', 'modules/site.js', 'tools.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../js', f), 'utf8'), f);
 const HD = globalThis.HD; HD.toast = () => {};
 const sample = () => { const h = HD.empty(); h.levels[0].walls.push({ id: 'w1', x1: 0, y1: 0, x2: 5000, y2: 0, t: 300 }, { id: 'w2', x1: 5000, y1: 0, x2: 5000, y2: 4000, t: 300 }); h.levels[0].openings.push({ id: 'o1', wall: 'w1', type: 'window', pos: 2500, w: 1200, h: 1400, sill: 900 }); return HD.normalise(h); };
 
@@ -152,7 +152,7 @@ test('objects have their own height: handle in 3D, S then Z, and the usual heigh
 });
 
 // fake 3D context: counts what a module builds, so building can be checked without a browser
-const build = (L, id) => { const got = []; const solid = () => { const v = []; return { v, box(...a) { v.push(...a); }, prism(...a) { v.push(1); }, sheet() { v.push(1); }, poly(pts) { v.push(...pts); }, spin() {} }; }; HD.modules.find((m) => m.id === id).build3d({ L, solid, add: (g, mat, ref) => got.push([mat, ref && ref.type, g.v.length]) }); return got; };
+const build = (L, id) => { const got = []; const solid = () => { const v = []; return { v, box(...a) { v.push(...a); }, prism(...a) { v.push(1); }, sheet() { v.push(1); }, shape() { v.push(1); }, poly(pts) { v.push(...pts); }, spin() {} }; }; HD.modules.find((m) => m.id === id).build3d({ L, solid, add: (g, mat, ref) => got.push([mat, ref && ref.type, g.v.length]) }); return got; };
 
 test('panorama: drag along a wall, windows there go, doors become terrace doors; a door placed on it is a terrace door', () => {
   HD.load(two()); const L = HD.level('g'); HD.state.tool = 'panorama';
@@ -478,4 +478,86 @@ test('presets: overwrite keeps name, id and place, changes only that one, and fa
 test('terrain tool belongs to the Site tab: leaving the tab puts it away', () => {
   HD.load(HD.empty()); const lv = HD.state.house.levels[0].id;
   HD.setSite(true); HD.setTool('terrain'); HD.setLevel(lv); assert.equal(HD.state.tool, 'select'); assert.equal(HD.state.site, false);
+});
+
+const areaOf = (reg) => reg.cells.reduce((s, c) => s + Math.abs(HD.polyArea(c)), 0) / 1e6;
+const perim = (reg) => reg.edges.reduce((s, [a, b]) => s + Math.hypot(b.x - a.x, b.y - a.y), 0) / 1000;
+const pts = (...l) => l.map(([x, y]) => ({ x, y }));
+
+test('shapes: cut, joined, split; areas and edges add up', () => {
+  const sq = pts([0, 0], [4000, 0], [4000, 4000], [0, 4000]), L = pts([0, 0], [4000, 0], [4000, 2000], [2000, 2000], [2000, 4000], [0, 4000]);
+  let r = HD.region([sq], [pts([1000, 1000], [2000, 1000], [2000, 2000], [1000, 2000])]); assert.equal(areaOf(r).toFixed(3), '15.000'); assert.equal(perim(r).toFixed(2), '20.00');
+  r = HD.region([sq], [pts([3000, -500], [5000, 1500], [5000, -500])]); assert.equal(areaOf(r).toFixed(3), '15.875'); // a slanted corner cut off
+  r = HD.region([sq, pts([2000, 0], [6000, 0], [6000, 4000], [2000, 4000])], []); assert.equal(areaOf(r).toFixed(3), '24.000'); assert.equal(perim(r).toFixed(2), '20.00'); // overlap counted once
+  r = HD.region([L], [L]); assert.equal(areaOf(r), 0); assert.equal(r.edges.length, 0);
+  r = HD.region([L], [pts([500, 500], [3500, 500], [3500, 1500], [1500, 1500], [1500, 3500], [500, 3500])]); assert.equal(areaOf(r).toFixed(3), '7.000'); // an L hole in an L
+  const ps = HD.splitShape(L, { x: 1000, y: -50 }, { x: 1000, y: 4050 }); assert.equal(ps.length, 2); assert.equal(ps.reduce((s, p) => s + Math.abs(HD.polyArea(p)), 0), 12e6);
+  const u = pts([0, 0], [5000, 0], [5000, 3000], [4000, 3000], [4000, 1000], [1000, 1000], [1000, 3000], [0, 3000]);
+  assert.equal(HD.splitShape(u, { x: -100, y: 2000 }, { x: 5100, y: 2000 }).length, 3); // both legs of a U
+  assert.equal(HD.splitShape(sq, { x: 1000, y: 1000 }, { x: 3000, y: 1000 }).length, 1); // a line inside splits nothing
+  assert.equal(HD.splitShape(sq, { x: 0, y: 0 }, { x: 4000, y: 4000 }).length, 2); // corner to corner
+  assert.ok(HD.crosses(pts([0, 0], [2000, 2000], [2000, 0], [0, 2000]))); assert.ok(!HD.crosses(L));
+});
+
+test('floor slabs: drawn with straight and 45° lines, exact lengths, corners added, saved and loaded, plain again when square', () => {
+  const h = two(); h.levels[0].zones = []; HD.load(h); HD.setLevel('g'); const L = HD.level('g');
+  HD.setTool('slab'); const down = (x, y, m) => HD.tool.down(P(x, y, Object.assign({ px: 1 }, m)));
+  down(10000, 10000); HD.tool.move(P(12000, 10100)); // nearly level: becomes level
+  for (const k of '312.5') assert.ok(HD.tool.polyKey(k)); assert.equal(HD.previewPoly.pts[1].x, 13125); assert.ok(HD.tool.polyKey('enter'));
+  down(14100, 11080); // nearly 45°
+  const p = HD.previewPoly.pts; assert.deepEqual(p[1], { x: 13125, y: 10000 }); assert.equal(p[2].x - p[1].x, p[2].y - p[1].y); assert.ok(p[2].x > 13900);
+  down(p[2].x, 13000); down(10000, 13000); assert.ok(HD.tool.polyKey('enter'));
+  const z = L.zones[0]; assert.equal(L.zones.length, 1); assert.equal(z.kind, 'floor'); assert.equal(z.pts.length, 5); assert.deepEqual(HD.shapeOf(z), [p[0], p[1], p[2], { x: p[2].x, y: 13000 }, { x: 10000, y: 13000 }]);
+  assert.equal(HD.state.tool, 'zone'); assert.equal(HD.state.sel.id, z.id);
+  assert.deepEqual(HD.shapeOf(HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).levels.find((k) => k.id === 'g').zones[0]), HD.shapeOf(z));
+  // a round handle adds a corner, a square one moves; both line up with the others
+  assert.equal(HD.handlesOf(100).length, 10); drag(P(10000, 11500, { handle: 'm4' }), P(9000, 11500)); assert.equal(HD.find(HD.state.sel).pts.length, 6);
+  HD.undo(); assert.equal(HD.find({ type: 'zone', id: z.id, level: 'g' }).pts.length, 5);
+  const q = { id: 'x', kind: 'floor' }; HD.setShape(q, pts([0, 0], [2000, 0], [2000, 1000], [0, 1000])); assert.ok(!q.pts); assert.equal(q.w, 2000);
+  assert.ok(!('pts' in HD.normalise({ levels: [{ zones: [{ kind: 'floor', pts: 'x' }] }] }).levels[0].zones[0]));
+});
+
+test('Cut tool: a shape becomes an opening, a line splits a floor or a wall (doors go with their part), never through a door', () => {
+  const h = two(); h.levels[0].zones = [{ id: 'f', kind: 'floor', x: 0, y: 0, w: 5000, d: 4000 }]; HD.load(h); HD.setLevel('g'); const L = () => HD.level('g');
+  HD.setTool('knife'); [[1000, 1000], [2000, 1000], [3000, 2000], [1000, 2000]].forEach(([x, y]) => HD.tool.down(P(x, y))); HD.tool.down(P(1003, 1002));
+  assert.equal(L().zones.length, 2); assert.equal(L().zones[1].kind, 'hole'); assert.equal(HD.shapeArea(L().zones[1]).toFixed(2), '1.50');
+  const n = L().zones.length; HD.setTool('knife'); [[9000, 9000], [9900, 9000], [9900, 9900]].forEach(([x, y]) => HD.tool.down(P(x, y))); HD.tool.polyKey('enter'); assert.equal(L().zones.length, n); // no floor there
+  HD.setTool('knife'); HD.tool.down(P(2500, -400)); HD.tool.down(P(2500, 4400)); HD.tool.down(P(2500, 4400)); // double-click ends the line
+  const fl = L().zones.filter((z) => z.kind === 'floor'); assert.deepEqual(fl.map((z) => [z.x, z.w, z.d]).sort((a, b) => a[0] - b[0]), [[0, 2500, 4000], [2500, 2500, 4000]]); assert.equal(L().walls.length, 2);
+  HD.undo(); assert.equal(L().zones.filter((z) => z.kind === 'floor').length, 1);
+  L().zones = []; const cut = (x) => { HD.setTool('knife'); HD.tool.down(P(x, -600, { alt: true })); HD.tool.down(P(x, 600, { alt: true })); HD.tool.polyKey('enter'); };
+  cut(2500); assert.equal(L().walls.length, 2); // through the window (1900 to 3100)
+  cut(1000); assert.equal(L().walls.length, 3); const w = L().walls[2], o = L().openings[0];
+  assert.deepEqual([L().walls[0].x2, w.x1, w.x2, w.t], [1000, 1000, 5000, 300]); assert.deepEqual([o.wall, o.pos], [w.id, 1500]); assert.ok(HD.same(HD.state.sel, { type: 'wall', id: w.id, level: 'g' }));
+  HD.setTool('select');
+});
+
+const roofed = (x) => { const h = two(); h.roof = Object.assign({ on: true, x: 0, y: 0, w: 10000, d: 8000, ridge: 'x', ridgeZ: 9000, eaveZ: 5000, over: 500, side: 300 }, x); HD.load(HD.normalise(h)); return HD.state.house.roof; };
+test('roof shapes: gable with the ridge off the middle, hip, single slope, flat', () => {
+  const top = (x, y) => Math.round(HD.roofOver(x, y));
+  roofed({}); assert.deepEqual([top(5000, 4000), top(5000, -500), top(5000, 8500), top(-300, 4000)], [9000, 5000, 5000, 9000]);
+  const r = roofed({ off: 1500 }); assert.deepEqual([top(5000, 5500), top(5000, -500), top(5000, 8500)], [9000, 5000, 5000]); assert.ok(top(5000, 4000) < 9000);
+  assert.equal(HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).roof.off, 1500); assert.equal(r.shape, undefined);
+  roofed({ shape: 'hip' }); assert.deepEqual([top(5000, 4000), top(-500, 4000), top(10500, 4000), top(5000, -500)], [9000, 5000, 5000, 5000]);
+  roofed({ shape: 'mono' }); assert.deepEqual([top(0, -500), top(0, 8500)], [9000, 5000]); roofed({ shape: 'mono', flip: true }); assert.deepEqual([top(0, -500), top(0, 8500)], [5000, 9000]);
+  roofed({ shape: 'flat' }); assert.equal(top(0, 0), 2900 + 2500 + 250); assert.equal(HD.roofArea().toFixed(1), '99.0');
+  roofed({ shape: 'hip' }); const k = Math.hypot(1, 4000 / 4500); assert.equal(HD.roofArea().toFixed(1), (99 * k).toFixed(1)); // every slope equally steep
+  for (const shape of ['gable', 'hip', 'mono', 'flat']) for (const ridge of ['x', 'y']) { roofed({ shape, ridge, skirtZ: 4000, holes: [{ x: 2000, y: 1000, w: 1000, d: 1000, glass: true }] }); HD.setRoof(); const got = build(null, 'roof'); assert.ok(got.some(([m]) => m === 'roof') && got.some(([m]) => m === 'glass'), shape); assert.ok(HD.roofHandles().every((q) => Number.isFinite(q.x + q.y + q.z))); HD.setLevel('g'); }
+});
+
+test('Roof tab: handles, cutouts drawn, moved, deleted; roof windows; undo', () => {
+  roofed({}); const r = () => HD.state.house.roof; HD.setRoof(); assert.ok(HD.state.roof && HD.state.level === 'u' && HD.state.sel.type === 'roof');
+  drag(P(10300, 4000, { handle: 'Re' }), P(12300, 4000)); assert.deepEqual([r().x, r().w], [0, 12000]);
+  drag(P(5000, 4000, { handle: 'Rridge' }), P(5000, 5000)); assert.equal(r().off, 1000); drag(P(5000, 5000, { handle: 'Rridge' }), P(5000, 4005)); assert.equal(r().off, undefined); // stops in the middle
+  drag(P(0, 0, { handle: 'Rtop-up', sy: 500, px: 10 }), P(0, 0, { sy: 400, px: 10 })); assert.equal(r().ridgeZ, 10000);
+  drag(P(0, 0, { handle: 'Reave-up', sy: 500, px: 10 }), P(0, 0, { sy: -900, px: 10 })); assert.equal(r().eaveZ, 10000); HD.undo(); assert.equal(r().eaveZ, 5000); // never above the ridge
+  HD.setTool('knife'); [[2000, 1000], [4000, 1000], [4000, 3000], [3000, 3000]].forEach(([x, y]) => HD.tool.down(P(x, y, { shift: true }))); HD.tool.down(P(2002, 1001));
+  assert.equal(r().holes.length, 1); const ref = HD.state.sel; assert.equal(ref.type, 'rhole'); assert.equal(HD.shapeArea(r().holes[0]).toFixed(2), '3.00');
+  drag(P(3500, 1500, { hit: ref }), P(4500, 1500)); assert.equal(HD.find(ref).x, 3000);
+  HD.setTool('knife'); [[90000, 1000], [94000, 1000], [94000, 3000]].forEach(([x, y]) => HD.tool.down(P(x, y))); HD.tool.polyKey('enter'); assert.equal(r().holes.length, 1); // not on the roof
+  HD.setTool('skylight'); HD.tool.down(P(8000, 2000)); assert.equal(r().holes.length, 2); assert.deepEqual([r().holes[1].glass, r().holes[1].w, r().holes[1].d], [true, 800, 1200]);
+  const back = HD.normalise(JSON.parse(JSON.stringify(HD.state.house))).roof; assert.deepEqual(back, r());
+  HD.remove(ref); assert.equal(r().holes.length, 1); HD.undo(); assert.equal(r().holes.length, 2);
+  HD.setTool('skylight'); HD.setLevel('g'); assert.equal(HD.state.tool, 'select'); assert.equal(HD.state.roof, false);
+  HD.select(ref); assert.equal(HD.state.roof, true); HD.setSite(true); assert.equal(HD.state.roof, false); HD.setLevel('g');
 });

@@ -45,7 +45,7 @@
       }
       const { x, y, w, d } = q, roof = HD.state.house.roof; // built upright, then turned around the centre
       let h = HD.itemH(q, L);
-      if (q.kind === 'chimney' && !q.h) h = c.last && roof && roof.on ? roof.ridgeZ + 800 - L.z : L.h + L.slab; // ends 0.80 m above the ridge
+      if (q.kind === 'chimney' && !q.h) h = c.last && roof && roof.on ? HD.roofTop() + 800 - L.z : L.h + L.slab; // ends 0.80 m above the ridge
       if (q.kind === 'table') {
         g.box(x, y, w, d, L.z + h - 40, L.z + h);
         for (const a of [0, 1]) for (const b of [0, 1]) g.box(x + 60 + a * (w - 180), y + 60 + b * (d - 180), 60, 60, L.z, L.z + h - 40);

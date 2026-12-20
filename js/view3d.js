@@ -24,6 +24,12 @@
         tri.forEach(([a, b, c]) => { t3(pts[a], pts[b], pts[c], z1, false); t3(pts[a], pts[b], pts[c], z0, true); });
         pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; quad(P(p, z0), P(q, z0), P(q, z1), P(p, z1)); });
       },
+      // a region from HD.region: flat pieces at top(x, y), the same at bot(x, y), and the sides around them
+      shape(reg, top, bot) {
+        const P = (p, f) => [p.x, p.y, f(p.x, p.y)], t3 = (a, b, c) => { for (const p of [a, b, c]) v.push(p[0] * K, p[2] * K, p[1] * K); };
+        reg.cells.forEach((c) => [top, bot].forEach((f, side) => { for (let i = 1; i + 1 < c.length; i++) { const t = [P(c[0], f), P(c[i], f), P(c[i + 1], f)]; if (side) t3(t[0], t[2], t[1]); else t3(...t); } }));
+        reg.edges.forEach(([a, b]) => quad(P(a, bot), P(b, bot), P(b, top), P(a, top)));
+      },
       box(x, y, w, d, z0, z1) { const c = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]; hexa(c.map((p) => [...p, z0]), c.map((p) => [...p, z1])); },
       // piece of a wall between u = a and b; the top may slope from za to zb, the bottom from z to zc
       prism(w, g, a, b, z, za, zb, zc) {
@@ -77,12 +83,12 @@
   function build() {
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); if (o.userData.own) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
     group = new THREE.Group();
-    const lv = S.house.levels, cut = !!HD.cut3d, idx = lv.indexOf(HD.level());
+    const lv = S.house.levels, cut = !!HD.cut3d && !S.roof, idx = lv.indexOf(HD.level());
     const addFor = (o) => (geo, mat, ref) => {
       if (!geo.v.length) return;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo.v, 3)); g.computeVertexNormals();
       let m = matFor(mat, o), own = false;
-      if (o >= 1 && ref && ref.type !== 'terrain' && HD.picked(ref)) { m = m.clone(); m.emissive = new THREE.Color('#1d5fbf'); m.emissiveIntensity = 0.55; own = true; }
+      if (o >= 1 && ref && ref.type !== 'terrain' && HD.picked(ref)) { m = m.clone(); m.emissive = new THREE.Color('#1d5fbf'); m.emissiveIntensity = ref.type === 'roof' ? 0.2 : 0.55; own = true; }
       const mesh = new THREE.Mesh(g, m); mesh.userData = { ref, own, ghost: o < 1 }; mesh.castShadow = o >= 1 && mat !== 'glass' && mat !== 'grass'; mesh.receiveShadow = o >= 1; if (o < 1) mesh.renderOrder = 2; group.add(mesh);
     };
     const add = addFor(1);
@@ -108,6 +114,12 @@
     mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, xray, solid, add: addFor(v.o), keep: keepFor(v.o), balls }); });
     const p = HD.preview;
     if (p && Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 10) { const w = { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, t: p.t || 100 }, g = HD.wallGeo(w), z = HD.level().z, s = solid(); s.prism(w, g, 0, g.len, z, z + 300, z + 300); add(s, 'dotOn', null); }
+    const pp = HD.previewPoly; // an outline being drawn: on the floor, the ground or the roof
+    if (pp) {
+      const s = solid(), z = (q) => (S.roof ? HD.roofOver(q.x, q.y) : S.site && HD.groundAt && S.house.terrain ? HD.groundAt(q.x, q.y) : HD.level().z), r = 45;
+      pp.pts.forEach((a, i) => { const b = pp.pts[i + 1]; s.box(a.x - r * 2, a.y - r * 2, r * 4, r * 4, z(a), z(a) + 120); if (!b || Math.hypot(b.x - a.x, b.y - a.y) < 10) return; const w = { x1: a.x, y1: a.y, x2: b.x, y2: b.y, t: r * 2 }, g = HD.wallGeo(w); s.prism(w, g, 0, g.len, z(a), z(a) + 70, z(b) + 70, z(b)); });
+      add(s, 'dotOn', null);
+    }
     scene.add(group);
     handles();
   }
@@ -117,9 +129,9 @@
     hgroup = new THREE.Group(); hgroup.renderOrder = 10;
     const sel = S.sel, q = HD.find(sel);
     if (q && !HD.tool.modal()) {
-      const z = sel.type === 'cut' ? Math.max(q.z0, q.z1) + 30 : sel.type === 'out' ? HD.outBase(HD.level(sel.level), q) + 30 : (sel.level ? HD.level(sel.level).z : 0) + 30, s = 0.13;
+      const z = sel.type === 'cut' ? Math.max(q.z0, q.z1) + 30 : sel.type === 'out' ? HD.outBase(HD.level(sel.level), q) + 30 : (sel.level ? HD.level(sel.level).z : 0) + 30, s = sel.type === 'roof' ? 0.32 : sel.type === 'rhole' ? 0.2 : 0.13;
       HD.handlesOf(450).forEach((hd) => {
-        const geo = hd.stem || hd.move ? new THREE.SphereGeometry(s * 0.75, 16, 12) : hd.h === 'up' ? new THREE.ConeGeometry(s * 0.7, s * 1.6, 16) : new THREE.BoxGeometry(s, s, s), mesh = new THREE.Mesh(geo, mats.handle), hz = hd.z != null ? hd.z : z;
+        const geo = hd.stem || hd.move ? new THREE.SphereGeometry(s * 0.75, 16, 12) : /up$/.test(hd.h) ? new THREE.ConeGeometry(s * 0.7, s * 1.6, 16) : new THREE.BoxGeometry(s, s, s), mesh = new THREE.Mesh(geo, mats.handle), hz = hd.z != null ? hd.z : z;
         mesh.position.set(hd.x * K, hz * K, hd.y * K); mesh.renderOrder = 10; mesh.userData = { handle: hd.h, z: hz }; hgroup.add(mesh); // up: a cone on top, for the height
         if (hd.stem) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(hd.stem.x * K, z * K, hd.stem.y * K), mesh.position.clone()]), mats.stem); l.renderOrder = 10; hgroup.add(l); }
       });
@@ -162,7 +174,7 @@
   }
   const houseBox = () => {
     const lv = S.house.levels, bs = lv.map(HD.bounds), r = S.house.roof;
-    return { x0: Math.min(...bs.map((b) => b.x0)), x1: Math.max(...bs.map((b) => b.x1)), y0: Math.min(...bs.map((b) => b.y0)), y1: Math.max(...bs.map((b) => b.y1)), z0: lv[0].z, z1: r && r.on ? r.ridgeZ : lv[lv.length - 1].z + lv[lv.length - 1].h };
+    return { x0: Math.min(...bs.map((b) => b.x0)), x1: Math.max(...bs.map((b) => b.x1)), y0: Math.min(...bs.map((b) => b.y0)), y1: Math.max(...bs.map((b) => b.y1)), z0: lv[0].z, z1: r && r.on ? HD.roofTop() : lv[lv.length - 1].z + lv[lv.length - 1].h };
   };
   const selBox = () => {
     const pts = [];
@@ -170,7 +182,8 @@
       const q = HD.find(ref), L = ref.level ? HD.level(ref.level) : null; if (!q) return;
       const base = ref.type === 'out' ? HD.outBase(L, q) : ref.type === 'cut' ? Math.min(q.z0, q.z1) : L ? L.z : 0, z0 = ref.type === 'out' && q.kind === 'pool' ? base - q.depth : base, z1 = ref.type === 'out' ? base + (q.h || 1000) : L ? L.z + L.h : base + 500; // outdoor parts at their own height
       const at = (x, y) => pts.push([x, y, z0], [x, y, z1]);
-      if (ref.type === 'wall') { at(q.x1, q.y1); at(q.x2, q.y2); }
+      if (ref.type === 'roof' || ref.type === 'rhole') HD.corners(q).forEach((p) => pts.push([p.x, p.y, HD.roofOver(p.x, p.y)]));
+      else if (ref.type === 'wall') { at(q.x1, q.y1); at(q.x2, q.y2); }
       else if (['item', 'zone', 'cut', 'out'].includes(ref.type)) HD.corners(q).forEach((p) => at(p.x, p.y));
       else if (ref.type === 'opening') { const w = L.walls.find((k) => k.id === q.wall), g = HD.wallGeo(w); at(w.x1 + g.ux * q.pos, w.y1 + g.uy * q.pos); }
       else if (q.x != null) at(q.x, q.y);
@@ -239,7 +252,7 @@
         if (z == null && hgroup) { const h = ray.intersectObjects(hgroup.children, false).find((q) => q.object.userData.handle); if (h) { handle = h.object.userData.handle; hz = h.object.userData.z; } }
         if (z == null && !handle) { const h = ray.intersectObjects(group.children, false).find((q) => refOf(q) && !q.object.userData.ghost); if (h) { hit = refOf(h); at = { x: h.point.x / K, y: h.point.z / K, z: h.point.y / K }; } }
         const o = new THREE.Vector3(), zp = hz != null ? hz : z == null ? HD.level().z : z, pl = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -zp * K), o) ? { x: o.x / K, y: o.z / K } : null;
-        const q = at && (picking() || (hit.type === 'wall' && ['door', 'window', 'panorama'].includes(S.tool))) ? at : pl || at; if (!q) return null;
+        const q = at && (picking() || (hit.type === 'wall' && ['door', 'window', 'panorama'].includes(S.tool)) || (S.roof && ['roof', 'rhole'].includes(hit.type))) ? at : pl || at; if (!q) return null;
         const dist = at ? cam.position.distanceTo(new THREE.Vector3(at.x * K, at.z * K, at.y * K)) : cam.position.distanceTo(ctl.target);
         return { x: q.x, y: q.y, sx: e.clientX, sy: e.clientY, px: pxAt(dist), shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, mouse: e.pointerType !== 'touch', hit, at, handle, hz, view: '3d' };
       };

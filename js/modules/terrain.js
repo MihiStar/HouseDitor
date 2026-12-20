@@ -100,11 +100,16 @@
     lv.forEach((L) => L.zones.filter((z) => z.kind !== 'hole').forEach((z) => { if (Math.max(heightAt(z.x + z.w / 2, z.y + z.d / 2), ...HD.corners(z).map((p) => heightAt(p.x, p.y))) > L.z - L.slab - (z.depth || 0)) pits.push(z); }));
     const holes = HD.groundHoles ? HD.groundHoles() : []; // sunk pools (outdoor module)
     pits.concat(t.cuts, holes).forEach((p) => { xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.d); });
+    const own = pits.filter((p) => p.pts).map((p) => { // a floor with its own outline: its corners, and finer cells where a side is slanted
+      const l = HD.shapeOf(p), n = Math.min(40, Math.ceil(Math.max(p.w, p.d) / 250)); l.forEach((k) => { xs.push(k.x); ys.push(k.y); });
+      if (l.some((k, i) => { const m = l[(i + 1) % l.length]; return Math.abs(m.x - k.x) > 2 && Math.abs(m.y - k.y) > 2; })) for (let i = 1; i < n; i++) { xs.push(p.x + p.w * i / n); ys.push(p.y + p.d * i / n); }
+      return l;
+    }), plain = pits.filter((p) => !p.pts);
     // one light surface, kept until the ground or something dug into it changes
-    const key = [shape(t), base, JSON.stringify([pits.map((p) => [p.x, p.y, p.w, p.d]), t.cuts, holes])].join('|');
+    const key = [shape(t), base, JSON.stringify([pits.map((p) => [p.x, p.y, p.w, p.d, p.pts]), t.cuts, holes])].join('|');
     c.keep(key, (geo) => {
       const within = (l, a, b) => l.filter((v) => v >= a && v <= b);
-      geo.sheet(within(xs, t.x0, x1), within(ys, t.y0, y1), (x, y) => !pits.some((p) => inR(p, x, y)), (x, y, mx, my) => {
+      geo.sheet(within(xs, t.x0, x1), within(ys, t.y0, y1), (x, y) => !plain.some((p) => inR(p, x, y)) && !own.some((l) => HD.inPoly(l, x, y)), (x, y, mx, my) => {
         const q = t.cuts.find((k) => inR(k, mx, my)), o = holes.find((k) => inR(k, mx, my)), g = heightAt(x, y); return o ? Math.min(o.z, g) : q ? Math.min(cutZ(q, y), g) : g;
       }, () => base);
     }, 'grass', { type: 'terrain', id: 'terrain' });

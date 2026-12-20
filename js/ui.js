@@ -8,16 +8,21 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['match', 'Copy attributes', 'A']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['slab', 'Draw floor', 'B'], ['knife', 'Cut', 'C'], ['zone', 'Floors', 'F'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['match', 'Copy attributes', 'A']];
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
     wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door. Click an existing door or window to select it.', lot: 'Click the lot corners one by one (Shift: any angle). Click the first corner, double-click or press Enter to finish. This replaces the lot boundary.', path: 'Click the corners of a path or driveway; click the first corner, double-click or press Enter to finish. It lies on the ground.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', match: 'Click the one to copy from (a door, window, wall, object…), then click the ones that should be made the same. Their place stays. Shift-click: copy from another one. Esc: done.', room: 'Click inside a room to name it.',
-    zone: 'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.', terrain: 'Drag an orange point up or down, or click it and type a height. Drag a box (or Ctrl-click) to take several; they go up and down together.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
+    zone: 'Click a floor slab or floor opening to change it. Draw new ones with Draw floor (B), cut holes with Cut (C).',
+    slab: 'Click the corners of the floor slab. Lines run straight or at 45° (Shift: any angle); type a length in cm and press Enter for an exact side. Click the first corner or press Enter to finish.',
+    knife: 'Click the corners of a shape, then the first one again, to cut it out of the floor. To split a floor or wall in two: click one side, double-click the other.', skylight: 'Click on the roof to place a roof window.', terrain: 'Drag an orange point up or down, or click it and type a height. Drag a box (or Ctrl-click) to take several; they go up and down together.', item: 'Click where it should go.', outdoor: 'Click where it should go. It sits on the ground, a deck or a floor below it by itself.',
   };
   const SITETOOLS = [['select', 'Select', 'V'], ['lot', 'Lot boundary', 'L'], ['path', 'Path / driveway', ''], ['terrain', 'Terrain', 'T']];
+  const ROOFTOOLS = [['select', 'Select', 'V'], ['knife', 'Cut', 'C'], ['skylight', 'Roof window', 'K']];
+  const ROOFHINTS = { select: 'Drag a square handle to resize the roof, the round one to shift the ridge. Click a cutout to change it. In 3D, drag the cones for the heights.', knife: 'Click the corners of a shape on the roof, then the first one again, to cut it out. Lines run straight or at 45° (Shift: any angle); type a length in cm and press Enter for an exact side.' };
+  const hintOf = () => (S.roof && ROOFHINTS[S.tool]) || HINTS[S.tool] || '';
   function tools() {
     const n = $('tools'); n.replaceChildren();
-    if (S.site) { SITETOOLS.forEach(([id, t, k]) => n.append(h('button', { title: k ? `${t} (${k})` : t, 'aria-pressed': String(S.tool === id), onclick: () => HD.setTool(id) }, t))); $('hint').textContent = HINTS[S.tool] || ''; return; }
+    if (S.site || S.roof) { (S.site ? SITETOOLS : ROOFTOOLS).forEach(([id, t, k]) => n.append(h('button', { title: k ? `${t} (${k})` : t, 'aria-pressed': String(S.tool === id), onclick: () => HD.setTool(id) }, t))); $('hint').textContent = hintOf(); return; }
     TOOLS.forEach(([id, t, k]) => n.append(h('button', { title: `${t} (${k})`, 'aria-pressed': String(S.tool === id), onclick: () => HD.setTool(id) }, t)));
     const s = h('select', { 'aria-label': 'Add an object', onchange: () => { if (s.value) HD.setTool('item', s.value); } }, h('option', { value: '' }, 'Add…'));
     Object.keys(HD.ITEMS).forEach((k) => s.append(h('option', { value: k, selected: S.tool === 'item' && S.toolArg === k }, HD.ITEMS[k][0])));
@@ -27,7 +32,8 @@
   }
   function levels() {
     $('levels').replaceChildren(h('button', { role: 'tab', className: 'site-tab', 'aria-selected': String(!!S.site), title: 'The whole lot from above: boundary, fences, paths, ground (L draws the lot)', onclick: () => HD.setSite(true) }, 'Site'),
-      ...S.house.levels.slice().reverse().map((L) => h('button', { role: 'tab', 'aria-selected': String(!S.site && L.id === S.level), onclick: () => HD.setLevel(L.id) }, L.name, h('small', {}, HD.z(L.z)))));
+      h('button', { role: 'tab', className: 'site-tab', 'aria-selected': String(!!S.roof), title: 'The roof from above: shape, ridge, cutouts and roof windows', onclick: () => HD.setRoof() }, 'Roof'),
+      ...S.house.levels.slice().reverse().map((L) => h('button', { role: 'tab', 'aria-selected': String(!S.site && !S.roof && L.id === S.level), onclick: () => HD.setLevel(L.id) }, L.name, h('small', {}, HD.z(L.z)))));
   }
 
   // ---------- side panel: form helpers handed to the modules ----------
@@ -110,12 +116,12 @@
     sharedFields(box, cur.refs);
     if (kinds.length > 1) box.append(h('div', { className: 'btns' }, h('button', { onclick: () => HD.selectMany(cur.refs) }, `Keep only these ${cur.refs.length} selected`)));
   }
-  const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', out: 'Outdoor', side: 'Lot side', lot: 'Lot', path: 'Path / driveway', tpoint: 'Terrain point', roof: 'Roof', terrain: 'Terrain' };
+  const NAMES = { wall: 'Wall', opening: 'Opening', item: 'Object', room: 'Room', zone: 'Floor area', cut: 'Ramp or pit', out: 'Outdoor', side: 'Lot side', lot: 'Lot', path: 'Path / driveway', tpoint: 'Terrain point', roof: 'Roof', rhole: 'Roof cutout', terrain: 'Terrain' };
   HD.matchName = (m) => { const q = m && HD.find(m.ref); return q ? titleOf(m.ref, q).toLowerCase() : ''; };
   const matchHint = () => { if (S.tool === 'match' && !S.site) $('hint').textContent = HD.match ? `Copying from this ${HD.matchName(HD.match)}: click others of the same kind to make them the same (their place stays). Shift-click: copy from another one. Esc: done.` : HINTS.match; };
   HD.on('match', matchHint);
   const owner = (ref) => HD.modules.find((m) => m.types && m.types.includes(ref.type));
-  const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'out' ? HD.OUTDOOR[q.kind][0] : ref.type === 'room' ? q.name : NAMES[ref.type]);
+  const titleOf = (ref, q) => (ref.type === 'opening' ? HD.OPENINGS[q.type] : ref.type === 'item' ? HD.ITEMS[q.kind][0] : ref.type === 'zone' ? HD.ZONES[q.kind] : ref.type === 'out' ? HD.OUTDOOR[q.kind][0] : ref.type === 'room' ? q.name : ref.type === 'rhole' && q.glass ? 'Roof window' : NAMES[ref.type]);
   function noteBox(q) {
     if (!q.note && !q.est) return null;
     const b = h('div', { className: 'note' + (q.est ? '' : ' plain') }, q.note || 'This is an estimate.');
@@ -142,8 +148,10 @@
       if (!['roof', 'terrain', 'tpoint', 'side'].includes(S.sel.type)) box.append(h('div', { className: 'btns' }, S.sel.level ? h('button', { onclick: doCopy }, 'Copy') : null, S.sel.level ? h('button', { onclick: doCut }, 'Cut') : null, h('button', { className: 'danger', onclick: () => HD.remove(S.sel) }, 'Delete')));
       if (HD.attrsOf(S.sel) && S.tool !== 'match') box.append(h('div', { className: 'btns' }, h('button', { title: 'Make others of the same kind like this one (A)', onclick: () => HD.setTool('match') }, 'Copy attributes to others…')));
     } else if (S.site) { box.append(h('h2', {}, 'Site')); HD.sitePanel(form(box), box, h); return; }
+    else if (S.roof) { const ref = { type: 'roof', id: 'roof' }; box.append(h('h2', {}, 'Roof')); owner(ref).fields(ref, S.house.roof, form(box, ref)); return; }
     else box.append(h('p', { className: 'info' }, 'Click a wall, opening, object or room in either view to edit it. In 3D, click once to select and then drag to move.'));
-    if (S.site) return; // the level settings below do not belong to the Site tab
+    if (S.roof && S.sel && S.sel.type === 'rhole') box.append(h('div', { className: 'btns' }, h('button', { onclick: () => HD.select({ type: 'roof', id: 'roof' }) }, 'Back to the whole roof')));
+    if (S.site || S.roof) return; // the level settings below do not belong to the Site and Roof tabs
     box.append(h('h2', {}, 'Level: ' + L.name));
     const f = form(box);
     f.text('Name', L.name, (v) => { L.name = v || 'Level'; });
@@ -473,7 +481,7 @@
   // ---------- Layers windows: other levels over the active one in 2D; levels, roof and ground in 3D ----------
   function layersInto(box) {
     const rows = S.house.levels.slice().reverse().map((L) => {
-      const act = L.id === S.level && !S.site, v = HD.overlay[L.id], on = act || v != null;
+      const act = L.id === S.level && !S.site && !S.roof, v = HD.overlay[L.id], on = act || v != null;
       const pct = h('output', {}, act ? '' : Math.round((v == null ? 0.35 : v) * 100) + '%');
       const r = h('input', { type: 'range', min: '10', max: '100', step: '5', value: String(Math.round((v == null ? 0.35 : v) * 100)), disabled: act || !on, 'aria-label': 'Opacity of ' + L.name });
       const c = h('input', { type: 'checkbox', checked: on, disabled: act });
@@ -533,7 +541,7 @@
   $('cut3d').onchange = (e) => { HD.cut3d = e.target.checked; HD.emit('layers'); };
   const xray = (on) => { HD.xray = on; $('xray').checked = on; HD.emit('layers'); };
   $('xray').onchange = (e) => xray(e.target.checked);
-  HD.on('modal', () => { const m = HD.tool.modal(); $('hint').textContent = m ? `${m.text} · ${m.kind === 'r' ? '' : m.kind === 's' ? 'X / Y / Z (height) lock · ' : 'X / Y lock · '}type a number · click or Enter confirms · Esc cancels` : HINTS[S.tool] || ''; });
+  HD.on('modal', () => { const m = HD.tool.modal(); $('hint').textContent = m ? `${m.text} · ${m.kind === 'r' ? '' : m.kind === 's' ? 'X / Y / Z (height) lock · ' : 'X / Y lock · '}type a number · click or Enter confirms · Esc cancels` : hintOf(); });
   $('houseName').onchange = (e) => { const v = e.target.value.trim() || 'House'; HD.edit((q) => { q.name = v; }); };
   window.addEventListener('keydown', (e) => {
     if (dlg.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -552,7 +560,7 @@
       else if (k === 'c' && !String(getSelection())) { e.preventDefault(); doCopy(); } else if (k === 'x') { e.preventDefault(); doCut(); } else if (k === 'v') { e.preventDefault(); doPaste(); }
       return;
     }
-    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel && S.sel.type === 'side') { e.preventDefault(); HD.toast('To remove a corner, use － in the sides table or the Remove corner buttons. The whole boundary goes with “Remove the lot boundary”.'); } else if (S.sel && HD.selection().every((r) => r.type === 'tpoint')) { e.preventDefault(); HD.toast('Terrain points cannot be deleted. Type a height, or change the size of the ground.'); } else if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = TOOLS.find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
+    if (k === 'escape') { HD.tool.cancel(); if (S.tool !== 'select') HD.setTool('select'); else HD.select(null); } else if (k === 'delete' || k === 'backspace') { if (S.sel && S.sel.type === 'side') { e.preventDefault(); HD.toast('To remove a corner, use － in the sides table or the Remove corner buttons. The whole boundary goes with “Remove the lot boundary”.'); } else if (S.sel && HD.selection().every((r) => r.type === 'tpoint')) { e.preventDefault(); HD.toast('Terrain points cannot be deleted. Type a height, or change the size of the ground.'); } else if (S.sel) { e.preventDefault(); HD.removeMany(HD.selection()); } } else if (arrows) { if (HD.tool.nudge(...arrows)) e.preventDefault(); } else if (k === 'x') xray(!HD.xray); else { const t = (S.roof ? ROOFTOOLS : S.site ? SITETOOLS : TOOLS).find((q) => q[2].toLowerCase() === k); if (t) HD.setTool(t[0]); }
   });
 
   let saveT = 0;

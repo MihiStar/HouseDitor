@@ -13,6 +13,34 @@
   HD.setLang = (l) => { try { localStorage.setItem(KEY, l); } catch (e) { /* private mode */ } window.dispatchEvent(new Event('pagehide')); location.reload(); };
 
   const HU = {
+    // ---- Roof tab, Cut tool, drawn floors
+    'The edges cross each other; the floor may look wrong in 3D.': 'Az élek keresztezik egymást; a padló 3D-ben hibásan jelenhet meg.',
+    'Draw floor': 'Födém rajzolása', 'Roof window': 'Tetőablak', 'Roof cutout': 'Tetőkivágás', 'A roof window': 'Tetőablak', Cutout: 'Kivágás', 'Open cutout': 'Nyitott', Shape: 'Forma', Right: 'Jobb',
+    'The roof from above: shape, ridge, cutouts and roof windows': 'A tető felülnézetben: forma, gerinc, kivágások és tetőablakok',
+    'Draw new ones with Draw floor (B), cut holes with Cut (C).': 'Újat a Födém rajzolása (B) eszközzel rajzolhat, nyílást a Kivágás (C) eszközzel vághat.',
+    'Click a floor slab or floor opening to change it.': 'Kattintson egy födémre vagy födémáttörésre a módosításhoz.',
+    'Click the corners of the floor slab.': 'Kattintson sorban a födém sarkaira.',
+    'Lines run straight or at 45° (Shift: any angle); type a length in cm and press Enter for an exact side.': 'A vonalak egyenesen vagy 45°-ban futnak (Shift: bármilyen szög); pontos oldalhoz írja be a hosszt cm-ben, majd Enter.',
+    'Click the first corner or press Enter to finish.': 'Befejezés: kattintson az első sarokra, vagy nyomjon Entert.',
+    'Click the corners of a shape, then the first one again, to cut it out of the floor.': 'Kattintson egy forma sarkaira, végül újra az elsőre, hogy kivágja a födémből.',
+    'To split a floor or wall in two: click one side, double-click the other.': 'Födém vagy fal kettévágásához: kattintson az egyik oldalára, majd kétszer a másikra.',
+    'Click on the roof to place a roof window.': 'Kattintson a tetőre a tetőablak elhelyezéséhez.',
+    'Drag a square handle to resize the roof, the round one to shift the ridge.': 'A négyzetes fogantyúkkal méretezheti a tetőt, a kerekkel eltolhatja a gerincet.',
+    'Click a cutout to change it.': 'Kivágás módosításához kattintson rá.', 'In 3D, drag the cones for the heights.': '3D-ben a kúpok húzásával állíthatók a magasságok.',
+    'Click the corners of a shape on the roof, then the first one again, to cut it out.': 'Kattintson egy forma sarkaira a tetőn, végül újra az elsőre, hogy kivágja.',
+    'Back to the whole roof': 'Vissza a teljes tetőhöz', 'Filled with': 'Kitöltés', 'Nothing (open to the sky)': 'Semmi (nyitott az ég felé)', 'Sizes are measured in the plan, seen from above.': 'A méretek alaprajzi méretek, felülnézetben.',
+    'Gable (two slopes)': 'Nyeregtető (két lejtés)', 'Hip (slopes on all four sides)': 'Kontytető (mind a négy oldalon lejt)', 'Single slope': 'Félnyeregtető', Flat: 'Lapostető',
+    'Roof height': 'Tető magassága', 'Height of the high side': 'A magas oldal magassága', 'Height of the low side': 'Az alacsony oldal magassága', 'High side': 'Magas oldal', 'Ridge off the middle': 'Gerinc eltolása középről',
+    'Overhang all around': 'Túlnyúlás körben', 'Roof surface': 'Tetőfelület', 'Add a cutout': 'Kivágás hozzáadása', 'Add a roof window': 'Tetőablak hozzáadása', 'A roof cutout': 'Egy tetőkivágás', 'A floor area': 'Egy födém',
+    'Drag to move the whole roof': 'Húzza a teljes tető mozgatásához', 'Drag to move the ridge sideways (it stops in the middle)': 'Húzza a gerinc oldalirányú eltolásához (középen megáll)',
+    'Make it a plain rectangle': 'Legyen egyszerű téglalap', 'Change its shape (add corners)': 'Forma módosítása (új sarkok)', 'Drag a square corner to move it, or a round handle in the middle of a side to add a corner there.': 'Húzzon egy négyzetes sarkot az áthelyezéshez, vagy egy oldal közepén lévő kerek fogantyút új sarokhoz.',
+    'That is not on the roof.': 'Ez nem a tetőn van.', 'There is no floor slab of this level there. To cut the roof, open the Roof tab.': 'Ezen a szinten ott nincs födém. A tető kivágásához nyissa meg a Tető lapot.',
+    'On the roof, draw a closed shape: click its corners, then the first one again.': 'A tetőn zárt formát rajzoljon: kattintson a sarkaira, végül újra az elsőre.',
+    'The line goes through a door or window. Cut beside it.': 'A vonal ajtón vagy ablakon megy át. Vágjon mellette.', 'Nothing to split there. Draw the line right across a floor slab or a wall.': 'Ott nincs mit kettévágni. Húzza a vonalat teljesen át egy födémen vagy falon.',
+    'Floor split. The new piece is selected.': 'A födém kettévágva. Az új darab van kijelölve.', 'Wall split. The new piece is selected.': 'A fal kettévágva. Az új darab van kijelölve.',
+    'The lines cross each other. Draw the shape again without crossing lines.': 'A vonalak keresztezik egymást. Rajzolja újra a formát kereszteződés nélkül.', 'The edges cross each other; the shape may look wrong in 3D.': 'Az élek keresztezik egymást; a forma 3D-ben hibásan jelenhet meg.',
+    'Point the mouse in the direction of the line first, then type its length.': 'Előbb mutasson az egérrel a vonal irányába, majd írja be a hosszát.',
+
     // ---- header, views, panels
     'My houses': 'Házaim', Share: 'Megosztás', Undo: 'Vissza', Redo: 'Újra', 'Undo (Ctrl+Z)': 'Visszavonás (Ctrl+Z)', 'Redo (Ctrl+Y)': 'Újra (Ctrl+Y)',
     'House name': 'A ház neve', View: 'Nézet', Tools: 'Eszközök', Levels: 'Szintek', 'Floor plan': 'Alaprajz', 'Floor plan of the active level': 'Az aktív szint alaprajza', '3D view': '3D nézet',
@@ -43,7 +71,6 @@
     'Click a wall to place a window.': 'Kattintson egy falra ablak elhelyezéséhez.',
     'Click the one to copy from (a door, window, wall, object…), then click the ones that should be made the same. Their place stays. Shift-click: copy from another one. Esc: done.': 'Kattintson arra, amiről másol (ajtó, ablak, fal, tárgy…), majd azokra, amelyeknek ugyanilyennek kell lenniük. A helyük marad. Shift+kattintás: másolás egy másikról. Esc: kész.',
     'Click inside a room to name it.': 'Kattintson egy helyiségbe az elnevezéséhez.',
-    'Click a floor slab or floor opening to change it. Add new ones in the Edit tab.': 'Kattintson egy födémre vagy födémáttörésre a módosításhoz. Újakat a Szerkesztés fülön adhat hozzá.',
     'Click where it should go.': 'Kattintson oda, ahová kerülnie kell.',
     'Click where it should go. It sits on the ground, a deck or a floor below it by itself.': 'Kattintson oda, ahová kerülnie kell. Magától a terepre, egy teraszra vagy az alatta lévő födémre ül.',
     'Drag an orange point up or down, or click it and type a height. Drag a box (or Ctrl-click) to take several; they go up and down together.': 'Húzzon egy narancs pontot fel vagy le, vagy kattintson rá és írjon be egy magasságot. Kerettel (vagy Ctrl+kattintással) többet is kijelölhet; együtt mozognak fel és le.',
