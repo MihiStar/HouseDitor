@@ -485,6 +485,15 @@
   document.querySelectorAll('.tabs button[data-tab]').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
   $('popout').onclick = () => { const w = HD.openWindow(S.site && tab === 'edit' && !S.sel ? 'site' : tab); if (w.kind === 'edit' && S.sel && S.group.length < 2) { w.pin = Object.assign({}, S.sel); drawWin(w); } };
   document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => HD.view3d.look(b.dataset.cam); });
+  // light / dark: follows the computer until the button is used; then the choice is kept in this browser
+  const root = document.documentElement, saved = () => { try { return localStorage.getItem('hd.theme'); } catch (e) { return null; } };
+  const theme = (t) => {
+    root.dataset.theme = t; const b = $('theme'), next = t === 'dark' ? 'Light theme' : 'Dark theme';
+    b.textContent = t === 'dark' ? '☀' : '☾'; b.title = next; b.setAttribute('aria-label', next); HD.emit('theme', t);
+  };
+  theme(root.dataset.theme === 'dark' ? 'dark' : 'light');
+  $('theme').onclick = () => { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('hd.theme', t); } catch (e) { /* private mode */ } theme(t); };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (!saved()) theme(e.matches ? 'dark' : 'light'); });
   const lg = $('lang'); lg.value = HD.lang(); lg.onchange = () => { persist(); HD.setLang(lg.value); };
   $('undo').onclick = HD.undo; $('redo').onclick = HD.redo; $('library').onclick = library; $('share').onclick = share;
   $('zin').onclick = () => HD.plan.zoomBy(0.8); $('zout').onclick = () => HD.plan.zoomBy(1.25); $('zfit').onclick = HD.plan.fit;

@@ -70,6 +70,7 @@
     if (!ghostMats[k]) { const m = mats[mat].clone(); m.transparent = true; m.opacity = (mats[mat].transparent ? mats[mat].opacity : 1) * o; m.depthWrite = false; ghostMats[k] = m; }
     return ghostMats[k];
   };
+  const sky = () => (document.documentElement.dataset.theme === 'dark' ? '#1b2733' : '#cfdfea');
   let hgroup = null; // handles of the selection, drawn on top of everything
   function build() {
     if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.userData.own) o.material.dispose(); }); }
@@ -196,7 +197,7 @@
       try { ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false }); } catch (e) { return fail('This browser cannot show 3D because WebGL is turned off.'); }
       ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.outputEncoding = THREE.sRGBEncoding;
       el.appendChild(ren.domElement);
-      scene = new THREE.Scene(); scene.background = new THREE.Color('#cfdfea'); mats = materials();
+      scene = new THREE.Scene(); scene.background = new THREE.Color(sky()); HD.on('theme', () => { scene.background.set(sky()); queue(); }); mats = materials();
       mats.handle = new THREE.MeshBasicMaterial({ color: '#1d5fbf', depthTest: false, transparent: true, opacity: 0.95 });
       mats.stem = new THREE.LineBasicMaterial({ color: '#1d5fbf', depthTest: false, transparent: true });
       pcam = cam = new THREE.PerspectiveCamera(42, 1, 0.1, 500);

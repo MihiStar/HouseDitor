@@ -17,7 +17,7 @@
     'My houses': 'Házaim', Share: 'Megosztás', Undo: 'Vissza', Redo: 'Újra', 'Undo (Ctrl+Z)': 'Visszavonás (Ctrl+Z)', 'Redo (Ctrl+Y)': 'Újra (Ctrl+Y)',
     'House name': 'A ház neve', View: 'Nézet', Tools: 'Eszközök', Levels: 'Szintek', 'Floor plan': 'Alaprajz', 'Floor plan of the active level': 'Az aktív szint alaprajza', '3D view': '3D nézet',
     'Zoom in': 'Nagyítás', 'Zoom out': 'Kicsinyítés', Fit: 'Teljes nézet', Layers: 'Rétegek', Ortho: 'Orto', Street: 'Utca', Back: 'Hátul', Side: 'Oldal', Top: 'Felül',
-    Edit: 'Szerkesztés', House: 'Ház', 'To check': 'Ellenőrizendő', 'Open in a window': 'Megnyitás ablakban', Language: 'Nyelv',
+    Edit: 'Szerkesztés', House: 'Ház', 'To check': 'Ellenőrizendő', 'Open in a window': 'Megnyitás ablakban', Language: 'Nyelv', 'Dark theme': 'Sötét téma', 'Light theme': 'Világos téma',
     'Open this panel in a floating window (Edit: pinned to the selection)': 'A panel megnyitása lebegő ablakban (Szerkesztés: a kijelöléshez rögzítve)',
     'Show other levels (floating window)': 'Más szintek mutatása (lebegő ablak)',
     'Show, hide or see through levels, roof and ground (floating window)': 'Szintek, tető és terep mutatása, elrejtése, átlátszóvá tétele (lebegő ablak)',

@@ -5,13 +5,12 @@
   --plan-paper: #f7f5ef; --plan-ink: #19222c; --plan-room: #fffdf8; --plan-furn: #6d7884; --plan-glass: #2f86d6; --plan-dim: #b2551b; --ground: #e9eddd; --contour: #8ba065;
   --f: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; --r: 7px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0c1014; --surface: #141a20; --surface-2: #1a222a; --ink: #e6ebef; --muted: #9aa7b2; --line: #252f38; --line-strong: #37444f;
-    --accent: #5d9cf0; --accent-2: #172a44; --accent-ink: #08121f; --warn: #f2a640; --warn-bg: #372610;
-    --plan-paper: #10161d; --plan-ink: #dbe3ea; --plan-room: #1a232d; --plan-furn: #8b98a5; --plan-glass: #5aa7f0; --plan-dim: #f0a060; --ground: #161f19; --contour: #56713f;
-    color-scheme: dark;
-  }
+/* set in index.html before the page is drawn: the choice of the light / dark button, else the setting of the computer */
+:root[data-theme="dark"] {
+  --bg: #0c1014; --surface: #141a20; --surface-2: #1a222a; --ink: #e6ebef; --muted: #9aa7b2; --line: #252f38; --line-strong: #37444f;
+  --accent: #5d9cf0; --accent-2: #172a44; --accent-ink: #08121f; --warn: #f2a640; --warn-bg: #372610;
+  --plan-paper: #10161d; --plan-ink: #dbe3ea; --plan-room: #1a232d; --plan-furn: #8b98a5; --plan-glass: #5aa7f0; --plan-dim: #f0a060; --ground: #161f19; --contour: #56713f;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -28,7 +27,7 @@ button.danger { color: #c0392b; }
 input, select, textarea { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 5px; padding: 5px 8px; min-width: 0; }
 .grow { flex: 1; }
 
-#app { display: grid; height: 100%; grid-template: auto minmax(0, 1fr) / 96px minmax(0, 1fr) 320px; }
+#app { display: grid; height: 100%; grid-template: auto minmax(0, 1fr) / max-content minmax(0, 1fr) 320px; } /* the tool list is as wide as its longest name */
 #top { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .brand { font-size: 17px; letter-spacing: -.01em; margin-right: 4px; }
 #houseName { border-color: transparent; background: transparent; font-weight: 600; width: 220px; }
@@ -38,9 +37,9 @@ input, select, textarea { background: var(--surface); border: 1px solid var(--li
 .seg button { border: 0; border-radius: 0; } .seg button + button { border-left: 1px solid var(--line); }
 [aria-pressed="true"], .seg button[aria-pressed="true"], [aria-selected="true"] { background: var(--accent-2); color: var(--accent); font-weight: 600; }
 
-#tools { background: var(--surface); border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 5px; overflow: auto; }
+#tools { background: var(--surface); border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 5px; overflow: hidden auto; min-width: 112px; scrollbar-width: thin; scrollbar-gutter: stable; }
 #tools button { border-color: transparent; padding: 8px 6px; font-size: 13px; text-align: left; }
-#tools select { font-size: 12.5px; padding: 6px 4px; width: 100%; }
+#tools select { font-size: 12.5px; padding: 6px 4px; width: 0; min-width: 100%; } /* long list entries do not widen the column */
 
 #stage { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
 #stage[data-view="2d"], #stage[data-view="3d"] { grid-template-columns: 1fr; }
@@ -86,6 +85,7 @@ table.calc:has(.cell) { table-layout: fixed; } table.calc:has(.cell) th:nth-chil
 .overlay { pointer-events: none; } .stem { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; } .handle.rot { cursor: alias; fill: var(--accent); } .overlay .floor { fill: none; }
 .handle[data-h=n], .handle[data-h=s] { cursor: ns-resize; } .handle[data-h=e], .handle[data-h=w] { cursor: ew-resize; } .handle[data-h=nw], .handle[data-h=se] { cursor: nwse-resize; } .handle[data-h=ne], .handle[data-h=sw] { cursor: nesw-resize; }
 .float { position: absolute; display: flex; gap: 4px; } .float.bl { left: 10px; bottom: 10px; } .float.tl { right: 10px; bottom: 10px; flex-direction: column; align-items: flex-end; }
+#pane3d { container-type: inline-size; } @container (max-width: 640px) { #cams { right: 10px; flex-wrap: wrap; } .float.tl { bottom: 84px; } } /* narrow 3D view: check boxes go above the camera buttons */
 .float button, .float .chk { font-size: 12.5px; padding: 5px 9px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); }
 .chk { display: flex; align-items: center; gap: 7px; cursor: pointer; } .chk input { margin: 0; accent-color: var(--accent); }
 #levels { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
@@ -134,7 +134,7 @@ dialog textarea { width: 100%; height: 92px; font: 11.5px/1.4 var(--mono); resiz
 
 @media (max-width: 900px) {
   body { overflow: auto; } #app { height: auto; min-height: 100%; grid-template: auto auto 66vh auto / minmax(0, 1fr); }
-  #tools { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; } #tools button { flex: none; } #tools select { width: auto; flex: none; }
+  #tools { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; min-width: 0; scrollbar-gutter: auto; } #tools button { flex: none; } #tools select { width: auto; min-width: 0; flex: none; }
   #stage { grid-template-columns: 1fr; } #stage[data-view="split"] { grid-template-rows: 1fr 1fr; } #pane3d { border-left: 0; border-top: 1px solid var(--line); }
   #side { border-left: 0; border-top: 1px solid var(--line); } #panel { overflow: visible; } #houseName { width: 150px; }
 }
