@@ -474,3 +474,8 @@ test('presets: overwrite keeps name, id and place, changes only that one, and fa
     assert.equal(HD.store.overwritePreset('gone', {}), false); full = true; assert.equal(HD.store.overwritePreset(b.id, { name: 'x' }), false); assert.equal(HD.store.presets()[0].house.name, 'b');
   } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: had }); }
 });
+
+test('terrain tool belongs to the Site tab: leaving the tab puts it away', () => {
+  HD.load(HD.empty()); const lv = HD.state.house.levels[0].id;
+  HD.setSite(true); HD.setTool('terrain'); HD.setLevel(lv); assert.equal(HD.state.tool, 'select'); assert.equal(HD.state.site, false);
+});

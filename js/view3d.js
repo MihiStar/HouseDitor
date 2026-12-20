@@ -71,9 +71,11 @@
     return ghostMats[k];
   };
   const sky = () => (document.documentElement.dataset.theme === 'dark' ? '#1b2733' : '#cfdfea');
+  const kept = new Map(); // ref type -> { key, geo }
+  const refOf = (h) => (h.object.userData.refs ? h.object.userData.refs[h.instanceId] : h.object.userData.ref);
   let hgroup = null; // handles of the selection, drawn on top of everything
   function build() {
-    if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.userData.own) o.material.dispose(); }); }
+    if (group) { scene.remove(group); group.traverse((o) => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); if (o.userData.own) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
     group = new THREE.Group();
     const lv = S.house.levels, cut = !!HD.cut3d, idx = lv.indexOf(HD.level());
     const addFor = (o) => (geo, mat, ref) => {
@@ -84,14 +86,26 @@
       const mesh = new THREE.Mesh(g, m); mesh.userData = { ref, own, ghost: o < 1 }; mesh.castShadow = o >= 1 && mat !== 'glass' && mat !== 'grass'; mesh.receiveShadow = o >= 1; if (o < 1) mesh.renderOrder = 2; group.add(mesh);
     };
     const add = addFor(1);
-    const ball = (x, y, z, ref) => {
-      const on = HD.picked(ref), mesh = new THREE.Mesh(new THREE.SphereGeometry(on ? 0.26 : 0.18, 14, 10), on ? mats.dotOn : mats.dot);
-      mesh.position.set(x * K, z * K, y * K); mesh.userData = { ref }; group.add(mesh);
+    // a surface that is made again only when its key changes (the ground)
+    const keepFor = (o) => (key, make, mat, ref) => {
+      let e = kept.get(ref.type);
+      if (!e || e.key !== key) {
+        if (e) e.geo.dispose();
+        const q = solid(); make(q); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(q.v, 3)); geo.computeVertexNormals(); kept.set(ref.type, e = { key, geo });
+      }
+      const mesh = new THREE.Mesh(e.geo, matFor(mat, o)); mesh.userData = { ref, keep: true, ghost: o < 1 }; mesh.receiveShadow = o >= 1; if (o < 1) mesh.renderOrder = 2; group.add(mesh);
     };
+    // many small balls (terrain points) drawn in one go: one mesh for the plain ones, one for the selected ones
+    const balls = (list) => [false, true].forEach((on) => {
+      const l = list.filter((p) => !!p.on === on); if (!l.length) return;
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(on ? 0.26 : 0.18, 10, 7), on ? mats.dotOn : mats.dot, l.length), m = new THREE.Matrix4();
+      l.forEach((p, n) => mesh.setMatrixAt(n, m.makeTranslation(p.x * K, p.z * K, p.y * K)));
+      mesh.frustumCulled = false; mesh.userData = { refs: l.map((p) => p.ref) }; group.add(mesh);
+    });
     const mods = HD.active().filter((m) => m.build3d);
     const xray = HD.xray ? eye() : null;
-    lv.forEach((L, i) => { const v = vis(L.id); if (v.on && (!cut || i <= idx)) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, solid, add: addFor(v.o), ball })); });
-    mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, xray, solid, add: addFor(v.o), ball }); });
+    lv.forEach((L, i) => { const v = vis(L.id); if (v.on && (!cut || i <= idx)) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, solid, add: addFor(v.o), keep: keepFor(v.o), balls })); });
+    mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, xray, solid, add: addFor(v.o), keep: keepFor(v.o), balls }); });
     const p = HD.preview;
     if (p && Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 10) { const w = { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, t: p.t || 100 }, g = HD.wallGeo(w), z = HD.level().z, s = solid(); s.prism(w, g, 0, g.len, z, z + 300, z + 300); add(s, 'dotOn', null); }
     scene.add(group);
@@ -223,7 +237,7 @@
         const r = dom.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
         let hit = null, at = null, handle = null, hz = null;
         if (z == null && hgroup) { const h = ray.intersectObjects(hgroup.children, false).find((q) => q.object.userData.handle); if (h) { handle = h.object.userData.handle; hz = h.object.userData.z; } }
-        if (z == null && !handle) { const h = ray.intersectObjects(group.children, false).find((q) => q.object.userData.ref && !q.object.userData.ghost); if (h) { hit = h.object.userData.ref; at = { x: h.point.x / K, y: h.point.z / K, z: h.point.y / K }; } }
+        if (z == null && !handle) { const h = ray.intersectObjects(group.children, false).find((q) => refOf(q) && !q.object.userData.ghost); if (h) { hit = refOf(h); at = { x: h.point.x / K, y: h.point.z / K, z: h.point.y / K }; } }
         const o = new THREE.Vector3(), zp = hz != null ? hz : z == null ? HD.level().z : z, pl = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -zp * K), o) ? { x: o.x / K, y: o.z / K } : null;
         const q = at && (picking() || (hit.type === 'wall' && ['door', 'window', 'panorama'].includes(S.tool))) ? at : pl || at; if (!q) return null;
         const dist = at ? cam.position.distanceTo(new THREE.Vector3(at.x * K, at.z * K, at.y * K)) : cam.position.distanceTo(ctl.target);
@@ -259,7 +273,7 @@
         else if (press && press.box && moved) { // screen-space box: an element counts when all its points are inside and in front of the camera
           mq.hidden = true; const b = box(e), r = dom.getBoundingClientRect(), er = el.getBoundingClientRect(), v = new THREE.Vector3();
           HD.tool.boxSelect((x, y, z) => { v.set(x * K, z * K, y * K).project(cam); const sx = (v.x + 1) / 2 * r.width + r.left - er.left, sy = (1 - v.y) / 2 * r.height + r.top - er.top; return v.z < 1 && sx >= b.x0 && sx <= b.x1 && sy >= b.y0 && sy <= b.y1; }, press.p.ctrl);
-        } else if (press && press.p && !moved) { mq.hidden = true; if (press.p.ctrl && (S.tool === 'select' || (press.p.hit && press.p.hit.type === 'tpoint'))) { if (press.p.hit) HD.toggle(press.p.hit); } else HD.select(press.p.hit); }
+        } else if (press && press.p && !moved) { mq.hidden = true; if (press.p.ctrl && (S.tool === 'select' || (press.p.hit && press.p.hit.type === 'tpoint'))) { if (press.p.hit) HD.toggle(press.p.hit); } else HD.select(S.tool === 'terrain' && press.p.hit && (press.p.hit.level || press.p.hit.type === 'roof') ? null : press.p.hit); } // the Terrain tool leaves the house alone
         press = null;
       };
       dom.addEventListener('pointerup', end); dom.addEventListener('pointercancel', end);

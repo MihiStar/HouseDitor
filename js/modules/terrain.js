@@ -49,14 +49,16 @@
     return HD.growGround(Math.ceil((t.x0 - (b.x0 - m)) / st), Math.ceil((b.x1 + m - (t.x0 + (t.nx - 1) * st)) / st), Math.ceil((t.y0 - (b.y0 - m)) / st), Math.ceil((b.y1 + m - (t.y0 + (t.ny - 1) * st)) / st));
   };
   HD.groundBox = () => { const t = T(); return t && { x0: t.x0, y0: t.y0, x1: t.x0 + (t.nx - 1) * t.step, y1: t.y0 + (t.ny - 1) * t.step }; };
+  const chosen = () => new Set(HD.selection().filter((r) => r.type === 'tpoint').map((r) => r.id));
   const editing = () => HD.state.tool === 'terrain';
-  function draw2d(c) {
-    const t = T(); if (!t) return;
-    const x1 = t.x0 + (t.nx - 1) * t.step, y1 = t.y0 + (t.ny - 1) * t.step, seg = new Map();
-    c.bottom.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="ground"/>`);
-    if (HD.state.site) c.out.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="hit ground-edge${HD.picked({ type: 'terrain', id: 'terrain' }) ? ' sel' : ''}" stroke-width="${Math.max(300, c.px * 22)}" data-ref="terrain|terrain|"><title>Edge of the ground: click to resize it</title></rect>`);
+  // contour lines of the ground as SVG; kept until the ground changes, panning and selecting reuse them
+  const shape = (t) => [t.x0, t.y0, t.step, t.nx, t.ny, t.z.join()].join('|');
+  let cont = { key: '', out: [] };
+  function contours(t) {
+    const key = shape(t); if (cont.key === key) return cont.out;
+    const out = [], seg = new Map(), x1 = t.x0 + (t.nx - 1) * t.step, y1 = t.y0 + (t.ny - 1) * t.step;
     // contour lines every 0.5 m
-    const s = Math.max(500, t.step / 4), nx = Math.ceil((x1 - t.x0) / s), ny = Math.ceil((y1 - t.y0) / s);
+    const s = Math.max(500, t.step / (t.step > 2000 ? 4 : 2)), nx = Math.ceil((x1 - t.x0) / s), ny = Math.ceil((y1 - t.y0) / s);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const x = t.x0 + i * s, y = t.y0 + j * s, P = [[x, y], [x + s, y], [x + s, y + s], [x, y + s]].map(([a, b]) => [a, b, heightAt(a, b) + 0.5]);
       const zs = P.map((p) => p[2]), lo = Math.ceil(Math.min(...zs) / 500), hi = Math.floor(Math.max(...zs) / 500);
@@ -68,18 +70,29 @@
     }
     seg.forEach((d, k) => {
       const m = d.match(/^M(-?\d+) (-?\d+)/); if (!m) return;
-      c.bottom.push(`<path d="${d}" class="contour${k % 2 ? '' : ' major'}"/><text x="${+m[1] + 120}" y="${+m[2] - 60}" class="t-contour">${HD.z(k * 500)}</text>`);
+      out.push(`<path d="${d}" class="contour${k % 2 ? '' : ' major'}"/><text x="${+m[1] + 120}" y="${+m[2] - 60}" class="t-contour">${HD.z(k * 500)}</text>`);
     });
+    cont = { key, out }; return out;
+  }
+  function draw2d(c) {
+    const t = T(); if (!t) return;
+    const x1 = t.x0 + (t.nx - 1) * t.step, y1 = t.y0 + (t.ny - 1) * t.step;
+    c.bottom.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="ground"/>`);
+    if (HD.state.site) c.out.push(`<rect x="${t.x0}" y="${t.y0}" width="${x1 - t.x0}" height="${y1 - t.y0}" class="hit ground-edge${HD.picked({ type: 'terrain', id: 'terrain' }) ? ' sel' : ''}" stroke-width="${Math.max(300, c.px * 22)}" data-ref="terrain|terrain|"><title>Edge of the ground: click to resize it</title></rect>`);
+    contours(t).forEach((d) => c.bottom.push(d));
     t.cuts.forEach((q) => c.bottom.push(`<g class="cut${HD.picked({ type: 'cut', id: q.id }) ? ' sel' : ''}" data-ref="cut|${HD.esc(q.id)}|"><rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.d}"/><text x="${q.x + q.w / 2}" y="${q.y + q.d - 250}" class="t-open">${HD.esc(q.name)}</text></g>`));
-    if (editing()) for (let k = 0; k < t.z.length; k++) {
-      const x = t.x0 + (k % t.nx) * t.step, y = t.y0 + Math.floor(k / t.nx) * t.step, on = HD.picked({ type: 'tpoint', id: 'p' + k });
-      c.top.push(`<g class="tp${on ? ' sel' : ''}" data-ref="tpoint|p${k}|"><circle cx="${x}" cy="${y}" r="${c.px * 8}"/><text x="${x}" y="${y - c.px * 12}" style="font-size:${c.px * 11}px">${HD.z(t.z[k])}</text></g>`);
+    if (editing()) { // the points exist only while the Terrain tool is on; heights are written when there is room for them
+      const sel = chosen(), room = t.step / c.px >= 40;
+      for (let k = 0; k < t.z.length; k++) {
+        const x = t.x0 + (k % t.nx) * t.step, y = t.y0 + Math.floor(k / t.nx) * t.step, on = sel.has('p' + k), r = Math.min(c.px * 8, t.step * 0.35);
+        c.top.push(`<g class="tp${on ? ' sel' : ''}" data-ref="tpoint|p${k}|"><circle cx="${x}" cy="${y}" r="${r}"/>${room || (on && sel.size === 1) ? `<text x="${x}" y="${y - c.px * 12}" style="font-size:${c.px * 11}px">${HD.z(t.z[k])}</text>` : ''}</g>`);
+      }
     }
   }
   function build3d(c) {
     const t = T(); if (!t) return;
     const x1 = t.x0 + (t.nx - 1) * t.step, y1 = t.y0 + (t.ny - 1) * t.step, xs = [x1], ys = [y1], lv = HD.state.house.levels;
-    const base = Math.min(...t.z, ...lv.map((L) => L.z)) - 1500, s = Math.max(t.step / 6, 500);
+    const base = Math.min(...t.z, ...lv.map((L) => L.z)) - 1500, s = Math.max(500, t.step > 2000 ? t.step / 2 : t.step); // one cell per height point is enough: the ground is straight in between
     for (let x = t.x0; x < x1; x += s) xs.push(x);
     for (let y = t.y0; y < y1; y += s) ys.push(y);
     // no ground where a floor or foundation lies below it
@@ -87,13 +100,16 @@
     lv.forEach((L) => L.zones.filter((z) => z.kind !== 'hole').forEach((z) => { if (Math.max(heightAt(z.x + z.w / 2, z.y + z.d / 2), ...HD.corners(z).map((p) => heightAt(p.x, p.y))) > L.z - L.slab - (z.depth || 0)) pits.push(z); }));
     const holes = HD.groundHoles ? HD.groundHoles() : []; // sunk pools (outdoor module)
     pits.concat(t.cuts, holes).forEach((p) => { xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.d); });
-    const keep = (l, a, b) => l.filter((v) => v >= a && v <= b), geo = c.solid();
-    geo.sheet(keep(xs, t.x0, x1), keep(ys, t.y0, y1), (x, y) => !pits.some((p) => inR(p, x, y)), (x, y, mx, my) => {
-      const q = t.cuts.find((k) => inR(k, mx, my)), o = holes.find((k) => inR(k, mx, my)), g = heightAt(x, y); return o ? Math.min(o.z, g) : q ? Math.min(cutZ(q, y), g) : g;
-    }, () => base);
-    c.add(geo, 'grass', { type: 'terrain', id: 'terrain' });
+    // one light surface, kept until the ground or something dug into it changes
+    const key = [shape(t), base, JSON.stringify([pits.map((p) => [p.x, p.y, p.w, p.d]), t.cuts, holes])].join('|');
+    c.keep(key, (geo) => {
+      const within = (l, a, b) => l.filter((v) => v >= a && v <= b);
+      geo.sheet(within(xs, t.x0, x1), within(ys, t.y0, y1), (x, y) => !pits.some((p) => inR(p, x, y)), (x, y, mx, my) => {
+        const q = t.cuts.find((k) => inR(k, mx, my)), o = holes.find((k) => inR(k, mx, my)), g = heightAt(x, y); return o ? Math.min(o.z, g) : q ? Math.min(cutZ(q, y), g) : g;
+      }, () => base);
+    }, 'grass', { type: 'terrain', id: 'terrain' });
     t.cuts.forEach((q) => { const g = c.solid(); g.sheet([q.x, q.x + q.w], [q.y, q.y + q.d], () => true, (x, y) => cutZ(q, y) + 15, (x, y) => cutZ(q, y) - 60); c.add(g, 'concrete', { type: 'cut', id: q.id }); });
-    if (editing()) t.z.forEach((z, k) => c.ball(t.x0 + (k % t.nx) * t.step, t.y0 + Math.floor(k / t.nx) * t.step, z, { type: 'tpoint', id: 'p' + k }));
+    if (editing()) { const sel = chosen(); c.balls(t.z.map((z, k) => ({ x: t.x0 + (k % t.nx) * t.step, y: t.y0 + Math.floor(k / t.nx) * t.step, z, on: sel.has('p' + k), ref: { type: 'tpoint', id: 'p' + k } }))); }
   }
   const find = (ref) => {
     const t = T(); if (!t) return null;
@@ -117,7 +133,7 @@
     }
     const lv = HD.state.house.levels, b = HD.bounds(lv[lv.length - 1]), mid = (b.x0 + b.x1) / 2, back = Math.round(heightAt(mid, b.y0)), front = Math.round(heightAt(mid, b.y1));
     const even = (zb, zf) => { for (let k = 0; k < t.z.length; k++) t.z[k] = Math.round(zb + ((t.y0 + Math.floor(k / t.nx) * t.step - b.y0) / (b.y1 - b.y0)) * (zf - zb)); };
-    f.info('Single points', 'Pick the Terrain tool, then drag a point up or down in either view, or click it and type a height. Ctrl-click or drag a box (2D, or 3D on the ground) to take several points; drag one of them and they all go up or down together.');
+    f.info('Single points', 'Pick the Terrain tool on the Site tab (T), then drag a point up or down in either view, or click it and type a height. Ctrl-click or drag a box (2D, or 3D on the ground) to take several points; drag one of them and they all go up or down together.');
     f.num('Ground at the back wall', back, (v) => even(v, front)); f.num('Ground at the street wall', front, (v) => even(back, v));
     f.info('', 'Changing these two replaces all points with one even slope.');
     f.info('Size', `${HD.cm((t.nx - 1) * t.step)} × ${HD.len((t.ny - 1) * t.step)}`);

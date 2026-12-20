@@ -8,7 +8,7 @@
   HD.toast = (t) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('toast').classList.remove('on'), 3600); };
 
   // ---------- tools ----------
-  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['terrain', 'Terrain', 'T'], ['match', 'Copy attributes', 'A']];
+  const TOOLS = [['select', 'Select', 'V'], ['wall', 'Wall', 'W'], ['door', 'Door', 'D'], ['window', 'Window', 'N'], ['panorama', 'Panorama', 'P'], ['outfloor', 'Outdoor floor', 'O'], ['room', 'Room name', 'M'], ['zone', 'Floors', 'F'], ['match', 'Copy attributes', 'A']];
   const HINTS = {
     select: 'Drag over empty space to select several, Ctrl-click adds or removes. G move, R rotate, S scale. 3D: middle-drag or Alt+left-drag orbits.',
     wall: 'Click to start a wall, click again to end it. Shift: any angle. Esc: stop.', door: 'Click a wall to place a door. On a panorama window it becomes a terrace door. Click an existing door or window to select it.', lot: 'Click the lot corners one by one (Shift: any angle). Click the first corner, double-click or press Enter to finish. This replaces the lot boundary.', path: 'Click the corners of a path or driveway; click the first corner, double-click or press Enter to finish. It lies on the ground.', outfloor: 'Click corner by corner (Shift: any angle). Click the first corner, double-click or press Enter to finish; Backspace takes a corner back.', panorama: 'Press on a wall and drag along it to make floor-to-ceiling glass. A click glazes the whole wall.', window: 'Click a wall to place a window.', match: 'Click the one to copy from (a door, window, wall, object…), then click the ones that should be made the same. Their place stays. Shift-click: copy from another one. Esc: done.', room: 'Click inside a room to name it.',
@@ -545,7 +545,7 @@
       if (HD.view3d.shown() && HD.view3d.key(e.code, e.ctrlKey || e.metaKey)) { e.preventDefault(); return; }
       if (e.code === 'Home') { HD.plan.fit(); e.preventDefault(); return; }
     }
-    if (k === 'l' && !e.ctrlKey && !e.metaKey) { if (!S.site) HD.setSite(true); HD.setTool('lot'); return; }
+    if ((k === 'l' || k === 't') && !e.ctrlKey && !e.metaKey) { if (!S.site) HD.setSite(true); HD.setTool(k === 'l' ? 'lot' : 'terrain'); return; } // Site tab tools
     if (!e.ctrlKey && !e.metaKey && ['g', 'r', 's'].includes(k)) { if (HD.tool.start(k)) e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey) {
       if (k === 'z') { e.preventDefault(); (e.shiftKey ? HD.redo : HD.undo)(); } else if (k === 'y') { e.preventDefault(); HD.redo(); }

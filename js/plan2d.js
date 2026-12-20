@@ -84,7 +84,10 @@
     svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`);
     svg.innerHTML = c.bottom.concat(c.out, over, c.top).join('');
   }
-  const queue = (live) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render(live)); };
+  let full = false, liveNow = false;
+  const frame = () => { raf = 0; if (full) { full = false; render(liveNow); } else svg.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`); };
+  const queue = (live) => { full = true; liveNow = !!live; if (!raf) raf = requestAnimationFrame(frame); };
+  const slide = () => { if (!raf) raf = requestAnimationFrame(frame); }; // panning only moves the picture, nothing is drawn again
   const fit = () => {
     const b = S.site && HD.siteBounds ? HD.siteBounds() : HD.bounds(HD.level()), p = 2300;
     box = { x: b.x0 - p, y: b.y0 - p - 1000, w: b.x1 - b.x0 + 2 * p, h: b.y1 - b.y0 + 2 * p + 1000 }; queue(); // extra room on top for the level tabs
@@ -113,7 +116,7 @@
         if (P.has(e.pointerId)) P.set(e.pointerId, e);
         if (mode !== 'pinch' && mode !== 'pan') HD.tool.pointer(pack(e, null));
         if (mode === 'pinch') { if (P.size === 2) { const s = spread(); if (s.d > 10) { zoom(pinch / s.d, pt(s.mid)); pinch = s.d; } } return; }
-        if (mode === 'pan') { const dx = e.clientX - start.cx, dy = e.clientY - start.cy; if (Math.hypot(dx, dy) > 4) start.moved = true; box.x = start.x - dx * start.k; box.y = start.y - dy * start.k; queue(); return; }
+        if (mode === 'pan') { const dx = e.clientX - start.cx, dy = e.clientY - start.cy; if (Math.hypot(dx, dy) > 4) start.moved = true; box.x = start.x - dx * start.k; box.y = start.y - dy * start.k; slide(); return; }
         HD.tool.move(pack(e, mode === 'tool' ? null : e.target));
       });
       const end = (e) => {
