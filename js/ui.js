@@ -198,8 +198,10 @@
 
   // ---------- floating windows: any panel can be popped out, moved, resized; Pin keeps an Edit window on its element ----------
   const wins = [], WTITLE = { edit: 'Edit', house: 'House', check: 'To check', site: 'Site data', layers2d: 'Layers (2D)', layers3d: 'Layers (3D)' };
-  const geo = (() => { try { return JSON.parse(localStorage.getItem('hd.wins')) || {}; } catch (e) { return {}; } })();
-  const saveGeo = () => { try { localStorage.setItem('hd.wins', JSON.stringify(geo)); } catch (e) { /* private mode */ } };
+  // first size: this wide (px), as high as the content, always completely on the screen. A size set by hand is kept instead.
+  const WWIDTH = { edit: 380, house: 480, check: 440, site: 520, layers2d: 460, layers3d: 460 };
+  const geo = (() => { try { return JSON.parse(localStorage.getItem('hd.wins2')) || {}; } catch (e) { return {}; } })();
+  const saveGeo = () => { try { localStorage.setItem('hd.wins2', JSON.stringify(geo)); } catch (e) { /* private mode */ } };
   let zTop = 60;
   function drawWin(w) {
     const y = w.body.scrollTop; w.body.replaceChildren();
@@ -210,35 +212,52 @@
     else if (w.kind === 'layers2d') layersInto(w.body);
     else if (w.kind === 'layers3d') layers3dInto(w.body);
     w.body.scrollTop = y;
-    const q = w.pin && HD.find(w.pin); w.title.textContent = w.pin ? `📌 ${q ? titleOf(w.pin, q) : 'Removed'}` : WTITLE[w.kind];
+    const q = w.pin && HD.find(w.pin); w.title.textContent = w.pin ? `📌 ${w.pin.type === 'room' && q ? q.name : HD.t(q ? titleOf(w.pin, q) : 'Removed')}` : WTITLE[w.kind];
     if (w.pinBtn) { w.pinBtn.setAttribute('aria-pressed', String(!!w.pin)); w.pinBtn.title = w.pin ? 'Unpin: follow the selection again' : 'Pin: keep showing this element'; }
+    if (!w.size) { const b = w.body.scrollTop; fitWin(w); w.body.scrollTop = y || b; setTimeout(() => { if (!w.size) { const k = w.body.scrollTop; fitWin(w); w.body.scrollTop = k; } }); } // again once the texts are translated
   }
+  // size a window to its content (unless it was resized by hand) and keep all of it on the screen
+  function fitWin(w) {
+    if (!w.el || !w.el.isConnected) return;
+    const st = w.el.style, maxW = innerWidth - 16, maxH = Math.floor(innerHeight * 0.9);
+    let W = Math.min(w.size ? w.size.w : WWIDTH[w.kind], maxW), H = Math.min(w.size ? w.size.h : maxH, maxH);
+    st.width = W + 'px';
+    if (!w.size) { st.height = '120px'; H = HD.clamp(w.el.offsetHeight - w.body.clientHeight + w.body.scrollHeight + 2, 140, maxH); }
+    st.height = H + 'px'; w.auto = { w: W, h: H };
+    const at = w.want, x = at.right != null ? at.right - W : at.x, y = at.bottom != null ? at.bottom - H : at.y;
+    st.left = HD.clamp(x, 8, Math.max(8, innerWidth - W - 8)) + 'px'; st.top = HD.clamp(y, 8, Math.max(8, innerHeight - H - 8)) + 'px';
+  }
+  window.addEventListener('resize', () => wins.forEach(fitWin));
   const front = (w) => { w.el.style.zIndex = String(++zTop); };
   function closeWin(w) { wins.splice(wins.indexOf(w), 1); w.el.remove(); if (w.onClose) w.onClose(); }
   HD.openWindow = (kind, opt) => {
     opt = opt || {};
     const one = kind !== 'edit' && wins.find((k) => k.kind === kind); if (one) { front(one); return one; } // one of each, except Edit windows
-    const g = Object.assign({ x: Math.max(10, innerWidth - 700 - wins.length * 24), y: 90 + wins.length * 24, w: 330, h: 420 }, geo[kind], opt.at || {});
-    g.x = HD.clamp(g.x, 0, Math.max(0, innerWidth - 120)); g.y = HD.clamp(g.y, 0, Math.max(0, innerHeight - 60));
-    const title = h('span', { className: 'wt' }), body = h('div', { className: 'wbody' }), w = { kind, pin: opt.pin || null, body, title, onClose: opt.onClose };
+    const g = geo[kind] || {}, off = wins.length * 24; // default place: left of the side panel, each next one a bit lower
+    const want = g.x != null ? { x: g.x, y: g.y } : opt.at || { right: innerWidth - (innerWidth > 900 ? 336 : 8) - off, y: 70 + off };
+    const title = h('span', { className: 'wt' }), body = h('div', { className: 'wbody' }), w = { kind, pin: opt.pin || null, body, title, want, size: g.w ? { w: g.w, h: g.h } : null, onClose: opt.onClose };
     const pinBtn = kind === 'edit' ? h('button', { className: 'wbtn', onclick: () => { w.pin = w.pin ? null : S.sel && S.group.length < 2 ? Object.assign({}, S.sel) : null; if (!w.pin && !S.sel) HD.toast('Select something first, then pin it.'); drawWin(w); } }, '📌') : null;
     const close = h('button', { className: 'wbtn', title: 'Close', 'aria-label': 'Close window', onclick: () => closeWin(w) }, '×');
     const bar = h('div', { className: 'wbar' }, title, pinBtn, close);
     w.pinBtn = pinBtn;
     w.el = h('section', { className: 'win', role: 'dialog', 'aria-label': WTITLE[kind] }, bar, body);
-    Object.assign(w.el.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' });
     document.body.append(w.el); wins.push(w); front(w);
     w.el.addEventListener('pointerdown', () => front(w));
     bar.addEventListener('pointerdown', (e) => { // drag by the title bar
       if (e.target.closest('button')) return;
       const r = w.el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top; bar.setPointerCapture(e.pointerId);
       const mv = (ev) => { w.el.style.left = HD.clamp(ev.clientX - ox, -r.width + 80, innerWidth - 80) + 'px'; w.el.style.top = HD.clamp(ev.clientY - oy, 0, innerHeight - 40) + 'px'; };
-      const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); remember(); };
+      const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); const q = w.el.getBoundingClientRect(); w.want = { x: Math.round(q.left), y: Math.round(q.top) }; geo[kind] = Object.assign({}, geo[kind], w.want); saveGeo(); };
       bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
     });
-    const remember = () => { const r = w.el.getBoundingClientRect(); geo[kind] = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; saveGeo(); };
-    let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(remember, 300); }).observe(w.el);
-    drawWin(w); return w;
+    let t = 0; new ResizeObserver(() => { // only a size dragged by hand is remembered, not the automatic one
+      clearTimeout(t); t = setTimeout(() => {
+        const r = w.el.getBoundingClientRect(), W = Math.round(r.width), H = Math.round(r.height);
+        if (!w.el.isConnected || !w.auto || (Math.abs(W - w.auto.w) < 3 && Math.abs(H - w.auto.h) < 3)) return;
+        w.size = w.auto = { w: W, h: H }; w.want = { x: Math.round(r.left), y: Math.round(r.top) }; geo[kind] = Object.assign({}, w.want, w.size); saveGeo();
+      }, 300);
+    }).observe(w.el);
+    drawWin(w); fitWin(w); return w;
   };
   HD.windows = () => wins.map((w) => ({ kind: w.kind, pin: w.pin }));
   const show = (t) => { tab = t; panel(); };
@@ -471,7 +490,7 @@
     const w = wins.find((k) => k.kind === kind);
     if (w) { closeWin(w); return; }
     const r = btn.getBoundingClientRect();
-    HD.openWindow(kind, { at: geo[kind] ? {} : { x: r.left, y: Math.max(10, r.top - 340), w: 330, h: 320 }, onClose: () => btn.setAttribute('aria-pressed', 'false') });
+    HD.openWindow(kind, { at: { x: r.left, bottom: btn.parentElement.getBoundingClientRect().top - 8 }, onClose: () => btn.setAttribute('aria-pressed', 'false') });
     btn.setAttribute('aria-pressed', 'true');
   };
   $('layersBtn').onclick = (e) => toggleWin('layers2d', e.currentTarget);
