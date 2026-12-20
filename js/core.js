@@ -445,6 +445,11 @@ window.HD = { modules: [], builtins: [], locked: [] };
       const l = HD.store.presets(), ok = write('hd.presets', [{ id: HD.uid('p'), name, saved: new Date().toISOString(), house }].concat(l));
       return ok;
     },
+    // put another house in a saved preset: same name and place in the list, new date; false when it is gone or the storage is full
+    overwritePreset: (id, house) => {
+      const l = HD.store.presets(), p = l.find((q) => q.id === id); if (!p) return false;
+      p.house = house; p.saved = new Date().toISOString(); return write('hd.presets', l);
+    },
     removePreset: (id) => write('hd.presets', HD.store.presets().filter((p) => p.id !== id)),
   };
 })(window.HD);

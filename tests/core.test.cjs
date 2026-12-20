@@ -463,3 +463,14 @@ test('the toolbar listens to tool changes, and no comment swallows a listener', 
     if (f === 'ui.js') assert.match(src, /^\s*HD\.on\('tool', tools\);/m);
   }
 });
+
+test('presets: overwrite keeps name, id and place, changes only that one, and fails safely', () => {
+  const had = globalThis.localStorage, m = {}; let full = false;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { if (full) throw new Error('full'); m[k] = v; } } });
+  try {
+    HD.store.savePreset('A', { name: 'a' }); HD.store.savePreset('B', { name: 'b' }); const [b, a] = HD.store.presets();
+    assert.equal(HD.store.overwritePreset(a.id, { name: 'new' }), true);
+    const l = HD.store.presets(); assert.deepEqual(l.map((p) => [p.id, p.name, p.house.name]), [[b.id, 'B', 'b'], [a.id, 'A', 'new']]);
+    assert.equal(HD.store.overwritePreset('gone', {}), false); full = true; assert.equal(HD.store.overwritePreset(b.id, { name: 'x' }), false); assert.equal(HD.store.presets()[0].house.name, 'b');
+  } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: had }); }
+});

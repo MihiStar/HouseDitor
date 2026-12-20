@@ -291,11 +291,25 @@
     const load = (house) => { try { if (replace(house)) dlg.close(); } catch (e) { HD.toast(e.message); } };
     HD.builtins.forEach((b) => list.append(line(b.name, 'Built in', h('button', { onclick: () => load(b.house) }, 'Open'))));
     HD.locked.forEach((b) => list.append(line(b.name, 'Needs the password', h('button', { onclick: () => unlock(b) }, 'Unlock'))));
-    items.forEach((p) => list.append(line(p.name, when(p.saved), h('button', { onclick: () => load(p.house) }, 'Open'), h('button', { className: 'danger', onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) { HD.store.removePreset(p.id); library(); } else { b.dataset.sure = '1'; b.textContent = 'Delete for good?'; } } }, 'Delete'))));
+    const saved = (msg) => { S.dirty = false; HD.store.saveCurrent(); HD.toast(msg); library(); };
+    // a button that asks once more before it does something that cannot be undone
+    const sure = (text, ask, cls, fn) => h('button', { className: cls, onclick: (e) => { const b = e.currentTarget; if (b.dataset.sure) fn(); else { b.dataset.sure = '1'; b.textContent = ask; } } }, text);
+    const over = (p) => { if (HD.store.overwritePreset(p.id, clone())) saved('Overwritten with the open house.'); else HD.toast(NOSPACE); };
+    items.forEach((p) => {
+      const o = sure('Overwrite', 'Really overwrite?', '', () => over(p)); o.title = 'Replace this saved house with the one that is open now';
+      list.append(line(p.name, when(p.saved), h('button', { onclick: () => load(p.house) }, 'Open'), o, sure('Delete', 'Delete for good?', 'danger', () => { HD.store.removePreset(p.id); library(); })));
+    });
     list.append(line('Empty house', 'Start from nothing', h('button', { onclick: () => load(HD.empty()) }, 'Open')));
     const name = h('input', { type: 'text', value: S.house.name, maxLength: 80, 'aria-label': 'Preset name' });
+    const acts = h('div', { className: 'btns' }), same = h('p', { hidden: true }, 'A saved house already has this name.');
+    const saveNew = () => { if (HD.store.savePreset(name.value.trim() || 'House', clone())) saved('Saved as a preset.'); else HD.toast(NOSPACE); };
+    const choices = () => { // a name that is already in the list: overwrite that one, or keep both
+      const n = (name.value.trim() || 'House').toLowerCase(), p = items.find((q) => String(q.name).toLowerCase() === n); same.hidden = !p;
+      acts.replaceChildren(...(p ? [sure('Overwrite', 'Really overwrite?', 'primary', () => over(p)), h('button', { onclick: saveNew }, 'Save as new')] : [h('button', { className: 'primary', onclick: saveNew }, 'Save preset')]));
+    };
+    name.oninput = choices; choices();
     open(h('h2', {}, 'My houses'), h('p', {}, 'Presets are stored in this browser only. Share a code or save a file to move them elsewhere.'), list,
-      h('h3', {}, 'Save the open house as a preset'), h('div', { className: 'lib' }, h('span', {}, name), h('button', { className: 'primary', onclick: () => { if (HD.store.savePreset(name.value.trim() || 'House', clone())) { S.dirty = false; HD.store.saveCurrent(); HD.toast('Saved as a preset.'); library(); } else HD.toast(NOSPACE); } }, 'Save preset')));
+      h('h3', {}, 'Save the open house as a preset'), name, same, acts);
   }
   const copy = async (text, area) => { try { await navigator.clipboard.writeText(text); } catch (e) { area.focus(); area.select(); document.execCommand('copy'); } HD.toast('Copied.'); };
   const fileName = (ext) => (S.house.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'house') + ext;
