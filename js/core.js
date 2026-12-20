@@ -173,7 +173,7 @@ window.HD = { modules: [], builtins: [], locked: [] };
   HD.ITEMS = {
     stairs: ['Stairs', 1000, 3000], column: ['Column', 300, 300, 0], chimney: ['Chimney', 480, 1150, 0], fireplace: ['Fireplace', 700, 350, 1100],
     bath: ['Bath', 750, 1700, 550], basin: ['Basin', 600, 500, 850], wc: ['Toilet', 400, 600, 420], counter: ['Kitchen counter', 2000, 600, 900],
-    wardrobe: ['Wardrobe', 600, 2000, 2200], table: ['Table', 900, 1600, 750], bed: ['Bed', 1600, 2000, 500], sofa: ['Sofa', 2200, 850, 750], radiator: ['Radiator', 1000, 120, 600],
+    wardrobe: ['Wardrobe', 600, 2000, 2200], table: ['Table', 900, 1600, 750], bed: ['Bed', 1600, 2000, 500], sofa: ['Sofa', 2200, 850, 750], radiator: ['Radiator', 1000, 120, 600], boiler: ['Boiler', 900, 650, 1100],
   };
   HD.ZONES = { floor: 'Floor slab', hole: 'Floor opening', foundation: 'Foundation' };
 

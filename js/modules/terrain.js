@@ -84,7 +84,7 @@
     for (let y = t.y0; y < y1; y += s) ys.push(y);
     // no ground where a floor or foundation lies below it
     const pits = [];
-    lv.forEach((L) => L.zones.filter((z) => z.kind !== 'hole').forEach((z) => { if (heightAt(z.x + z.w / 2, z.y + z.d / 2) > L.z - L.slab - (z.depth || 0)) pits.push(z); }));
+    lv.forEach((L) => L.zones.filter((z) => z.kind !== 'hole').forEach((z) => { if (Math.max(heightAt(z.x + z.w / 2, z.y + z.d / 2), ...HD.corners(z).map((p) => heightAt(p.x, p.y))) > L.z - L.slab - (z.depth || 0)) pits.push(z); }));
     const holes = HD.groundHoles ? HD.groundHoles() : []; // sunk pools (outdoor module)
     pits.concat(t.cuts, holes).forEach((p) => { xs.push(p.x, p.x + p.w); ys.push(p.y, p.y + p.d); });
     const keep = (l, a, b) => l.filter((v) => v >= a && v <= b), geo = c.solid();

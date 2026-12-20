@@ -450,3 +450,8 @@ test('languages: English is unchanged; Hungarian translates labels, patterns and
   vm.createContext(en); vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/i18n.js'), 'utf8'), en);
   assert.equal(en.HD.t('Wall (W)'), 'Wall (W)');
 });
+
+test('roof: covering and cladding are optional, old houses stay as they were', () => {
+  const r = (x) => HD.normalise(Object.assign(HD.empty(), { roof: Object.assign({ on: true }, x) })).roof;
+  assert.equal(r({}).cover, 'tile'); assert.ok(!('skirtZ' in r({}))); assert.equal(r({ cover: 'slate', skirtZ: 1200 }).cover, 'slate'); assert.equal(r({ skirtZ: 1200 }).skirtZ, 1200); assert.ok(!('skirtZ' in r({ skirtZ: 'x' })));
+});

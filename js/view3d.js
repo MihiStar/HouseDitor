@@ -25,10 +25,10 @@
         pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; quad(P(p, z0), P(q, z0), P(q, z1), P(p, z1)); });
       },
       box(x, y, w, d, z0, z1) { const c = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]; hexa(c.map((p) => [...p, z0]), c.map((p) => [...p, z1])); },
-      // piece of a wall between u = a and b; the top may slope from za to zb
-      prism(w, g, a, b, z, za, zb) {
-        const h = w.t / 2, p = (u, s) => [w.x1 + g.ux * u + g.nx * s, w.y1 + g.uy * u + g.ny * s], c = [p(a, -h), p(b, -h), p(b, h), p(a, h)], t = [za, zb, zb, za];
-        hexa(c.map((q) => [...q, z]), c.map((q, i) => [...q, t[i]]));
+      // piece of a wall between u = a and b; the top may slope from za to zb, the bottom from z to zc
+      prism(w, g, a, b, z, za, zb, zc) {
+        const h = w.t / 2, p = (u, s) => [w.x1 + g.ux * u + g.nx * s, w.y1 + g.uy * u + g.ny * s], c = [p(a, -h), p(b, -h), p(b, h), p(a, h)], t = [za, zb, zb, za], k = zc == null ? z : zc, l = [z, k, k, z];
+        hexa(c.map((q, i) => [...q, l[i]]), c.map((q, i) => [...q, t[i]]));
       },
       // closed sheet over the cells of a grid; top / bottom give heights per corner (mx, my = cell centre)
       sheet(xs, ys, inside, top, bot) {
@@ -54,7 +54,7 @@
   function materials() {
     const m = (c, r, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, side: THREE.DoubleSide }, o || {}));
     return {
-      plaster: m('#efe9dc', 0.95), inner: m('#f6f4ef', 0.95), stone: m('#b5ada0', 1), concrete: m('#a5a7a6', 1), slab: m('#cdbfa6', 0.85), roof: m('#9c4a34', 0.9), brick: m('#a5604a', 1), grass: m('#7f9a5c', 1),
+      plaster: m('#efe9dc', 0.95), inner: m('#f6f4ef', 0.95), stone: m('#b5ada0', 1), concrete: m('#a5a7a6', 1), slab: m('#cdbfa6', 0.85), roof: m('#9c4a34', 0.9), slate: m('#5a453a', 0.85), brick: m('#a5604a', 1), grass: m('#7f9a5c', 1),
       rail: m('#6b5440', 0.8), door: m('#7b5636', 0.7), frame: m('#f7f7f5', 0.6), wood: m('#b98f62', 0.8), white: m('#fbfcfc', 0.4), glass: m('#9cc9e6', 0.1, { transparent: true, opacity: 0.38, depthWrite: false }), dot: m('#e2762b', 0.6), dotOn: m('#1d5fbf', 0.5),
       tile: m('#cfe6ee', 0.5), gravel: m('#d6ccb6', 1), hedge: m('#4f7a3a', 1), water: m('#3c9fd6', 0.05, { transparent: true, opacity: 0.6, depthWrite: false }), dark: m('#34383c', 0.6), fabric: m('#d9d0bf', 1),
     };
@@ -90,7 +90,7 @@
     const mods = HD.active().filter((m) => m.build3d);
     const xray = HD.xray ? eye() : null;
     lv.forEach((L, i) => { const v = vis(L.id); if (v.on && (!cut || i <= idx)) mods.filter((m) => !m.global).forEach((m) => m.build3d({ L, cut, xray, last: !cut && i === lv.length - 1, solid, add: addFor(v.o), ball })); });
-    mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, solid, add: addFor(v.o), ball }); });
+    mods.filter((m) => m.global).forEach((m) => { const v = vis(m.id); if (v.on) m.build3d({ L: null, cut, xray, solid, add: addFor(v.o), ball }); });
     const p = HD.preview;
     if (p && Math.hypot(p.x2 - p.x1, p.y2 - p.y1) > 10) { const w = { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, t: p.t || 100 }, g = HD.wallGeo(w), z = HD.level().z, s = solid(); s.prism(w, g, 0, g.len, z, z + 300, z + 300); add(s, 'dotOn', null); }
     scene.add(group);

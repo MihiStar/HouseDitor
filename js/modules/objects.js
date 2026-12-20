@@ -27,7 +27,7 @@
   }
   // height of an object above its floor: its own, else the usual one for its kind (0 there = the full room height)
   HD.itemH = (q, L) => q.h || HD.ITEMS[q.kind][3] || L.h;
-  const MAT = { column: 'plaster', chimney: 'brick', fireplace: 'brick', bath: 'white', basin: 'white', wc: 'white', radiator: 'white' };
+  const MAT = { column: 'plaster', chimney: 'brick', fireplace: 'brick', bath: 'white', basin: 'white', wc: 'white', radiator: 'white', boiler: 'dark' };
   function build3d(c) {
     const { L } = c;
     L.items.forEach((q) => {
